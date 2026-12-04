@@ -10,7 +10,6 @@
 #include <gui_core/graphics/gui_default_graphics_context.h>
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
 #include <thread>
 #include <filesystem>
@@ -245,11 +244,7 @@ namespace tachyon
         m_menuRects        = std::make_unique<MenuRectsSubsystem>();
         m_labelGroup       = std::make_unique<LabelGroupSubsystem>(m_frame, elementStorage, guiStateManager, theme);
         m_buttonGroup      = std::make_unique<ButtonGroupSubsystem>(m_frame, elementStorage, styleManager);
-        m_colorPickerSub    = std::make_unique<ColorPickerSubsystem>(m_frame);
-        m_gradientEditorSub = std::make_unique<GradientEditorSubsystem>(m_frame);
-        m_renameSub         = std::make_unique<RenameSubsystem>();
         m_reorderable       = std::make_unique<ReorderableSubsystem>(m_frame);
-        m_dockTabDragSub    = std::make_unique<DockTabDragSubsystem>();
         m_uiCache           = std::make_unique<UICacheManager>(m_frame, elementStorage, guiStateManager);
 
         RegisterFrameBalanceChecks();
@@ -284,47 +279,13 @@ namespace tachyon
 
     void GUIApplication::RegisterFrameHooks()
     {
-        // Keyed by item ID, so every list/grid view in a frame shares them; end-of-frame
-        // handlers read them, so they're only reset when the next frame's construction starts.
-        m_frame.OnPreConstruct([this](FrameContext&)
+        // The swatches not claimed last frame go, and so does the list of those replayed.
+        m_frame.OnPreFrame([this](FrameContext& ctx)
         {
-            m_listItemIndexByID.clear();
-            m_gridItemRenameByID.clear();
+            m_swatchSlots.NextFrame(ctx.styleManager);
+            m_replayedSwatches.clear();
         });
         m_frame.OnEndFrame([this](FrameContext&) { PruneStaleControlState(); });
-        // The extensions', after the app's own. An extension made during a frame's construction
-        // takes part from that frame's post-construct on.
-        m_frame.OnPostConstruct([this](FrameContext& ctx)
-        {
-            for (size_t i = 0; i < m_extensionOrder.size(); ++i)   // a hook may make another
-                m_extensionOrder[i]->OnPostConstruct(ctx.elapsedTimeSecs);
-        });
-        m_frame.OnEndFrame([this](FrameContext&)
-        {
-            for (size_t i = 0; i < m_extensionOrder.size(); ++i)
-                m_extensionOrder[i]->OnEndFrame();
-        });
-    }
-
-    void GUIApplication::AddExtension(size_t slot, std::unique_ptr<AppExtension> extension)
-    {
-        AppExtension* made = extension.get();
-        m_extensions[slot] = std::move(extension);
-        m_extensionOrder.push_back(made);
-        if (m_stylesLoaded)
-            made->OnStylesLoaded();
-    }
-
-    void GUIApplication::CleanupExtensions()
-    {
-        for (size_t i = 0; i < m_extensionOrder.size(); ++i)
-            m_extensionOrder[i]->OnCleanup();
-        for (size_t i = m_extensionOrder.size(); i-- > 0; )
-            for (std::unique_ptr<AppExtension>& owned : m_extensions)
-                if (owned.get() == m_extensionOrder[i])
-                    owned.reset();
-        m_extensionOrder.clear();
-        m_extensions.clear();
     }
 
     void GUIApplication::RetireWindow(ID windowID)
@@ -339,7 +300,6 @@ namespace tachyon
     {
         m_menuRects->EndFrame();
         m_sliderFieldTrack->EndFrame();
-        m_panelContentIDs.EndFrame();
         m_titleBars.EndFrame();
 
         // A popup window of state that went is closed now and its ID given back later, once
@@ -352,6 +312,13 @@ namespace tachyon
                 m_retiredWindows.pop_back();
             }
         m_autocomplete.EndFrame([&](ID, AutocompleteState& state) { RetireWindow(state.listWindowID); return true; });
+    }
+
+    void GUIApplication::RunStage(FrameStage stage, FrameContext& ctx)
+    {
+        m_frame.RunStage(stage, ctx);
+        for (const auto& hook : m_stageHooks[size_t(stage)])
+            hook();
     }
 
     void GUIApplication::ReportMisuse(const char* message) { Diagnostics::ReportMisuse(kLogApp, message); }
@@ -370,12 +337,6 @@ namespace tachyon
                 m_menuScopes.clear();
                 m_tooltipOpen.clear();
                 m_cachedOpen.clear();
-            }
-            if (m_tableEmit.has_value() || !m_outerTableEmits.empty())
-            {
-                ReportMisuse("GUIApplication: unbalanced BeginTable/EndTable at end of frame (closed)");
-                m_tableEmit.reset();
-                m_outerTableEmits.clear();
             }
             if (!m_cacheRecordStack.empty())
             {
@@ -397,25 +358,10 @@ namespace tachyon
                 Diagnostics::ReportMisuse(kLogApp, "GUIApplication: unbalanced BeginWindow/EndWindow at end of frame (closed)");
                 m_windowIdScopeStack.clear();
             }
-            if (m_treeState.containerID != ID::Invalid())
-            {
-                Diagnostics::ReportMisuse(kLogApp, "GUIApplication: unbalanced BeginListView/BeginTreeView/EndListView at end of frame (closed)");
-                m_treeState = {};
-            }
-            if (m_gridViewState.containerID != ID::Invalid())
-            {
-                Diagnostics::ReportMisuse(kLogApp, "GUIApplication: unbalanced BeginGridView/EndGridView at end of frame (closed)");
-                m_gridViewState = {};
-            }
             if (m_tabBarState.barID != ID::Invalid())
             {
                 Diagnostics::ReportMisuse(kLogApp, "GUIApplication: unbalanced BeginTabBar/EndTabBar at end of frame (closed)");
                 m_tabBarState = {};
-            }
-            if (m_dockingState.containerID != ID::Invalid())
-            {
-                Diagnostics::ReportMisuse(kLogApp, "GUIApplication: unbalanced BeginDockingContainer/EndDockingContainer at end of frame (closed)");
-                m_dockingState = {};
             }
             if (!menuManager.IsBalanced())
             {
@@ -423,12 +369,6 @@ namespace tachyon
                 menuManager.currentDepth = -1;
             }
         });
-    }
-
-    size_t detail::NextAppExtensionSlot()
-    {
-        static std::atomic<size_t> next{ 0 };
-        return next.fetch_add(1, std::memory_order_relaxed);
     }
 
     GUIApplication::~GUIApplication()
@@ -440,13 +380,6 @@ namespace tachyon
 
     void GUIApplication::ReleaseOwnIDs()
     {
-        // The extensions give back theirs first, while the windows and the rest they use are here.
-        CleanupExtensions();
-        // Torn-off windows: their panels are hidden and destroyed with them, and their IDs and
-        // trees' go back.
-        while (!m_floatingDockWindows.empty())
-            CloseFloatingDockWindow(m_floatingDockWindows.size() - 1);
-
         auto release = [this](ID& id) {
             if (id != ID::Invalid() && id.GetMode() == IDMode::Static)
                 idManager.ReleaseStaticID(id);
@@ -455,15 +388,12 @@ namespace tachyon
         release(tooltipWindowID);
         release(contextMenuWindowID);
         release(tabDragGhostWindowID);
-        release(m_colorPickerSub->State().windowID);
-        release(m_gradientEditorSub->State().windowID);
         m_autocomplete.ForEach([&](ID, AutocompleteState& state) { release(state.listWindowID); });
         m_autocomplete.Clear();
         for (RetiredWindow& retired : m_retiredWindows)
             release(retired.id);
         m_retiredWindows.clear();
         menuManager.ReleaseWindowIDs(idManager);
-        m_closedPanels.clear();   // what they hold goes before the graphics it may use
     }
 
     void GUIApplication::Cleanup()
@@ -471,8 +401,6 @@ namespace tachyon
         // The IDs it made for itself go back while what holds them is still here.
         if (m_initialized)
             ReleaseOwnIDs();
-        else
-            CleanupExtensions();
         // A theme switch still crossfading holds images of its windows.
         if (graphicsContext != nullptr)
             EndThemeCrossfade();
@@ -515,31 +443,11 @@ namespace tachyon
             m_loadedThemePath = m_themePath;
             m_loadedFontScale = m_globalFontScale;
             m_loadedAccent    = m_accent;
-            m_stylesLoaded    = true;
-            for (size_t i = 0; i < m_extensionOrder.size(); ++i)   // a hook may make another
-                m_extensionOrder[i]->OnStylesLoaded();
+            ++m_stylesGeneration;
             return {};
         }
-        m_stylesLoaded = false;
         TACHYON_LOG_ERROR(kLogApp, "could not load theme {}", m_themePath);
         return Error{ ErrorCode::ParseFailed, "could not load theme " + m_themePath };
-    }
-
-    void GUIApplication::CreatePanel(std::unordered_map<tachyon::ID, tachyon::Panel>& panels, ID id, std::string title, tachyon::IconID icon,
-                                     std::function<void()> onPanelGUI,
-                                     std::string panelType,
-                                     std::function<void()> onEnable,
-                                     std::function<void()> onDisable)
-    {
-        panels[id] = Panel{
-            .id         = id,
-            .title      = std::move(title),
-            .icon       = icon,
-            .panelType  = std::move(panelType),
-            .onPanelGUI = std::move(onPanelGUI),
-            .onEnable   = std::move(onEnable),
-            .onDisable  = std::move(onDisable),
-        };
     }
 
     void GUIApplication::InjectedFocus(ID windowID, bool press)
@@ -763,14 +671,12 @@ namespace tachyon
             && !transitionManager.IsReducedMotion())
             CaptureThemeCrossfade();
 
-        // Tear down panel resources before their styles disappear; m_dockingLayoutsThisFrame
-        // still holds last frame's layouts here. EnableVisiblePanels rebuilds them next frame.
-        for (DockingLayout* layout : m_dockingLayoutsThisFrame)
-            if (layout) DisableAllPanels(*layout);
+        // What must go while the styles are still there (docked panels' onDisable, say).
+        for (const auto& hook : m_stylesClearedHooks)
+            hook();
 
         styleManager.ClearAll();
-        m_colorPickerSub->ForgetStyles();
-        m_gradientEditorSub->ForgetStyles();
+        m_swatchSlots.Forget();   // ClearAll freed their styles
         if (textSystem) textSystem->ClearCache();
         m_themeReload = InitializeStyles();
         bool loaded = m_themeReload.HasValue();
@@ -1816,7 +1722,7 @@ namespace tachyon
             .elapsedTimeSecs   = elapsedTimeSecs,
         };
 
-        m_frame.RunStage(FrameStage::PreFrame, ctx);
+        RunStage(FrameStage::PreFrame, ctx);
 
         ApplyPendingStyleReload();
 
@@ -1857,7 +1763,7 @@ namespace tachyon
             // Before construction: drives the active-flash window in GetCurrentState.
             guiStateManager.Interaction().SetFrameTime(elapsedTimeSecs);
 
-            BeginDockingFrame();
+            m_toolbarDocksThisFrame.clear();   // the docks built this frame register again
             tabChainManager.BeginFrame(guiStateManager);
             menuManager.BeginFrame(guiStateManager, *windowManager);
 
@@ -1892,7 +1798,7 @@ namespace tachyon
             windowRegistry.Clear();
 
             guiStateManager.Cursor().Clear();
-            m_frame.RunStage(FrameStage::PreConstruct, ctx);
+            RunStage(FrameStage::PreConstruct, ctx);
         }
         // ***
 
@@ -1904,7 +1810,7 @@ namespace tachyon
 
         {
             TACHYON_PROFILE_SCOPE("EndFrame");
-            m_frame.RunStage(FrameStage::PostConstruct, ctx);
+            RunStage(FrameStage::PostConstruct, ctx);
             
             ShowCutShortText();
             tooltipManager.EndFrame();
@@ -1935,7 +1841,7 @@ namespace tachyon
             // Apply user-moved/resized OS window rects before layout.
             SyncWindowsBeforeLayout(*windowManager, windowRegistry, elementStorage);
 
-            m_frame.RunStage(FrameStage::PreLayout, ctx);
+            RunStage(FrameStage::PreLayout, ctx);
 
             layoutEngine->Layout(*windowManager, elementStorage);
 
@@ -1949,14 +1855,14 @@ namespace tachyon
                 entry.callback(plCtx);
             }
 
-            m_frame.RunStage(FrameStage::PostLayout, ctx);
+            RunStage(FrameStage::PostLayout, ctx);
 
             windowRegistry.BuildRenderSkipLinks();
 
             // Create/update OS windows for layout-driven windows.
             SyncWindowsAfterLayout(*windowManager, windowRegistry, elementStorage, textSystem, onGui);
             
-            m_frame.RunStage(FrameStage::PreInput, ctx);
+            RunStage(FrameStage::PreInput, ctx);
 
             if (inputManager)
                 inputManager->UpdatePreHover(guiStateManager);
@@ -2012,26 +1918,26 @@ namespace tachyon
                 if (const auto caret = textSystem->GetCaretScreenRect())
                     windowManager->SetTextInputArea(frameInput.activeWindowID, *caret);
 
-            m_frame.RunStage(FrameStage::PostInput, ctx);
+            RunStage(FrameStage::PostInput, ctx);
 
-            EndDockingFrame();
+            SyncToolbarDockRects();
         }
 
-        m_frame.RunStage(FrameStage::PreRender, ctx);
+        RunStage(FrameStage::PreRender, ctx);
 
         {
             TACHYON_PROFILE_SCOPE("OnRender");
             OnRender(elapsedTimeSecs);
         }
 
-        m_frame.RunStage(FrameStage::PostRender, ctx);
+        RunStage(FrameStage::PostRender, ctx);
 
         transitionManager.Purge(elapsedTimeSecs);
         if (!m_crossfades.empty() && elapsedTimeSecs - m_crossfadeStart >= kThemeCrossfadeSecs)
             EndThemeCrossfade();
         NoteFrameNeeds(elapsedTimeSecs);
 
-        m_frame.RunStage(FrameStage::EndFrame, ctx);
+        RunStage(FrameStage::EndFrame, ctx);
 
         idManager.EndFrame();
 
@@ -2222,5 +2128,102 @@ namespace tachyon
                 InvalidateCachedScopesAbove(target);
             m_drawnDropTargetID = target;
         }
+    }
+
+    // ---------------------------------------------------------------------------
+    // Command modes and input dispatch
+    // ---------------------------------------------------------------------------
+
+    void GUIApplication::ClaimCommandMode(ID owner, CommandMode mode)
+    {
+        if (owner == ID::Invalid() || mode == CommandMode::Default)
+            return;
+        m_commandModeClaims[owner] = { mode, m_commandModeFrame };
+    }
+
+    void GUIApplication::ApplyClaimedCommandMode()
+    {
+        // The claim the focus is in: the focused element's own, else one around it.
+        const InteractionState& interaction = guiStateManager.Interaction();
+        const ID focused = interaction.GetFocusedID();
+        std::optional<CommandMode> mode;
+        for (auto it = m_commandModeClaims.begin(); it != m_commandModeClaims.end(); )
+        {
+            const bool within = interaction.IsFocusWithin(it->first);
+            if (within && (!mode || it->first == focused))
+                mode = it->second.mode;
+            // Not built this frame, and not where the focus is: gone (a closed panel's).
+            if (!within && it->second.frame != m_commandModeFrame)
+                it = m_commandModeClaims.erase(it);
+            else
+                ++it;
+        }
+        ++m_commandModeFrame;
+
+        if (mode)
+        {
+            if (commandManager.GetMode() != *mode)
+                commandManager.SetMode(*mode);
+            m_claimedCommandMode = *mode;
+        }
+        else if (m_claimedCommandMode != CommandMode::Default)
+        {
+            // The focus left: Default again, unless the app set a mode of its own since.
+            if (commandManager.GetMode() == m_claimedCommandMode)
+                commandManager.SetMode(CommandMode::Default);
+            m_claimedCommandMode = CommandMode::Default;
+        }
+    }
+
+    void GUIApplication::DispatchInput(ID overID)
+    {
+        ApplyClaimedCommandMode();
+        // What the user acts on, taken before the handlers move the focus or the capture.
+        std::vector<ID> actedOn = ActedOnIDs(overID);
+        if (inputManager)
+            inputManager->Process(guiStateManager, elementStorage, tabChainManager, textSystem, overID);
+        for (const auto& hook : m_inputDispatchedHooks)
+            hook(actedOn);
+    }
+
+    std::vector<ID> GUIApplication::ActedOnIDs(ID overID) const
+    {
+        std::vector<ID> ids;
+        if (!inputManager)
+            return ids;
+        bool pointer = false, keys = false;
+        for (const RecordedInputEvent& e : inputManager->GetRecordedEvents())
+            switch (e.type)
+            {
+                case EventType::MouseDown:
+                case EventType::MouseUp:
+                case EventType::MouseScroll:
+                    pointer = true;
+                    break;
+                case EventType::MouseMove:
+                    pointer |= e.state.buttons != MouseButtons::None;   // a drag, not a pass over
+                    break;
+                case EventType::KeyDown:
+                case EventType::KeyUp:
+                case EventType::TextInput:
+                    keys = true;
+                    break;
+                default:
+                    break;
+            }
+        const InteractionState& interaction = guiStateManager.Interaction();
+        auto add = [&ids](ID id) {
+            if (id != ID::Invalid() && std::find(ids.begin(), ids.end(), id) == ids.end())
+                ids.push_back(id);
+        };
+        if (pointer)
+        {
+            add(overID);
+            add(interaction.GetCaptureID());
+            add(interaction.GetActiveID());
+        }
+        if (keys)
+            add(interaction.GetFocusedID());
+        return ids;
     }
 }

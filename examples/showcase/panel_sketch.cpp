@@ -1,4 +1,6 @@
 #include "application.h"
+#include <gui_curves/gui_curves.h>
+#include <gui_docking/gui_docking.h>
 
 #include <algorithm>
 #include <cmath>
@@ -65,10 +67,10 @@ namespace tachyon
         bool        eraserTool = false;   // the Eraser tool picked; a pen's eraser end erases either way
     };
 
-    ID Application::CreateSketchPanel(std::unordered_map<ID, Panel>& panels, std::string title)
+    ID Application::CreateSketchPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title)
     {
         auto panel = std::make_shared<SketchPanel>();
-        const ID id = CreatePanel(panels, std::move(title), showcase.panelMiscIcon, [this, panel] { RenderSketchPanel(*panel); });
+        const ID id = docking::CreatePanel(*this, dockingContext, panels, std::move(title), showcase.panelMiscIcon, [this, panel] { RenderSketchPanel(*panel); });
         // The pen's readout changes with every move: never cached.
         panels[id].cacheSignature = []() -> std::optional<uint64_t> { return std::nullopt; };
         return id;
@@ -165,7 +167,7 @@ namespace tachyon
             VERIFY(windowRegistry.Add(added.ref));
             VERIFY(elementStorage.AddCustomDraw(added.ref, [this, &panel, hovered](CustomDrawContext& ctx)
             {
-                const VisualColorStyleIndex ink = theme.curveChannelColors[4];
+                const VisualColorStyleIndex ink = curves::GetStyles(*this, curvesContext).curveChannelColors[4];
                 for (const SketchStroke& stroke : sketchStrokes)
                 {
                     const std::vector<SketchPoint>& points = stroke.points;

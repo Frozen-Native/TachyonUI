@@ -584,15 +584,15 @@ For a control that opens a popup, such as a list, a picker or a menu:
   const auto trackRef = RegisterControl(std::move(track), std::move(constraints).FlexGrow(1));
   ```
 
-- [ ] In a node row, a field fills the row like the others. `nodeRowFieldMinWidth` is set
-  while a node row is drawn.
+- [ ] In a row that fills, a field fills the row like the others. The node view sets
+  `SetFieldRowFill` while it draws a node's property row.
 
   For example, in `Field`:
 
   ```cpp
-  // Inside a node row, fill the body after the label so the node stays grid-aligned.
-  if (nodeRowFieldMinWidth > 0 && !constraints.HasFixedWidth())
-      constraints.FlexGrow(1).MinWidth(Pixels{ nodeRowFieldMinWidth });
+  // In a row that fills (SetFieldRowFill), fill the body after the label.
+  if (m_fieldRowFill > 0 && !constraints.HasFixedWidth())
+      constraints.FlexGrow(1).MinWidth(Pixels{ m_fieldRowFill });
   ```
 
 **Frame and cache**
@@ -972,46 +972,75 @@ A pen on a tablet or pen display drives the pointer as a mouse does.
 
 ## Controls outside GUIApplication
 
-A library of controls on top of `gui_controls` (such as `gui_dialogs`), or an app's own,
-can't add members to `GUIApplication`. Its controls are free functions that take the app.
+A library of controls on top of `gui_controls` (such as `gui_views` or `gui_dialogs`), or an
+app's own, can't add members to `GUIApplication`. Its controls are free functions in a namespace of its
+own, and they take the app.
 
-- The app comes first; the rest is as a member control's would be:
+- The app comes first, then the library's context; the rest is as a member control's
+  would be:
 
   ```cpp
-  void Rating(GUIApplication& app, ID id, int& stars, LayoutOverride&& constraints = {});
+  ratings::Rating(*this, ratingContext, ratingID, stars);   // in your app class
   ```
 
-- What it keeps from frame to frame, and its styles, live in an `AppExtension`
-  (`gui_controls/gui_app_extension.h`): one per app, made the first time
-  `app.Extension<T>()` asks for it, kept until `Cleanup`.
+- What it keeps from frame to frame, and its styles, are a plain struct the app owns and
+  passes to each of its controls: a context. The library knows nothing of where it's kept.
+- What has to happen once a frame, or at cleanup, are functions the app calls itself, at
+  the right point: the end of `OnGUI`, before its own `Cleanup`.
 
   ```cpp
-  class Ratings : public AppExtension
+  namespace ratings
   {
-  public:
-      explicit Ratings(GUIApplication& app) : AppExtension(app) {}
-      void OnStylesLoaded() override { starStyle = app.theme.GetStyle("rating-star"); }
-      StyleRef starStyle{};
-  };
+      struct Context
+      {
+          StyleRef starStyle{};
+          uint32_t stylesGeneration = 0;
+      };
 
-  void Rating(GUIApplication& app, ID id, int& stars, LayoutOverride&& constraints)
-  {
-      Ratings& ratings = app.Extension<Ratings>();
-      app.BeginHorizontal(id, std::move(constraints));
-      ...
+      void Rating(GUIApplication& app, Context& context, ID id, int& stars, LayoutOverride&& constraints = {});
+      void EndGUI(GUIApplication& app, Context& context);    // last in OnGUI
+      void Cleanup(GUIApplication& app, Context& context);   // before GUIApplication::Cleanup
   }
   ```
 
-- Its hooks run with the app, in the order the extensions were made:
-  - `OnStylesLoaded`: after each theme load, which clears every `StyleRef`; look the
-    extension's styles up here by their CSS classes
-  - `OnPostConstruct`: every element of the frame is declared, before layout
-  - `OnEndFrame`: drop the state of controls no longer built
-  - `OnCleanup`: give back static IDs and close windows, before the extension is destroyed
-- A lambda that runs later (an event handler, a post-layout callback) captures `&app` and
-  gets the extension again inside, rather than holding on to it.
+- Styles come from the theme by their CSS classes. A theme load clears every `StyleRef`, so
+  look them up again when `app.StylesGeneration()` changes:
+
+  ```cpp
+  if (context.stylesGeneration != app.StylesGeneration())
+  {
+      context.starStyle        = app.theme.GetStyle("rating-star");
+      context.stylesGeneration = app.StylesGeneration();
+  }
+  ```
+
+- A lambda that runs later (an event handler, a post-layout callback) holds a pointer to
+  the context, which lives as long as the app.
+  - `std::function` keeps what a lambda holds inline up to 48 bytes (MSVC); beyond that, it
+    allocates. For a handler made for every row or node each frame, keep its captures small:
+    a reference to the context, and values, rather than a reference to each part of it.
+- Work at points of the frame `OnGUI` doesn't reach (before the frame is built, after its
+  input, before a theme reload clears the styles) is registered once, after `Initialize`,
+  with the hooks the app offers. `docking::Install` does it this way:
+
+  ```cpp
+  app.OnFrameStage(FrameStage::PreConstruct, [&app, &context] { BeginFrame(app, context); });
+  app.OnInputDispatched([&app, &context](std::span<const ID> actedOn) { ReportChangedPanels(app, context, actedOn); });
+  app.OnBeforeStylesCleared([&app, &context] {
+      for (DockingLayout* layout : context.layoutsThisFrame)
+          if (layout) DisableAllPanels(app, context, *layout);
+  });
+  ```
+
+  - A hook holds the context by reference, so the context can't move: delete its copy
+    constructor.
+  - Cleanup stays a function the app calls: `GUIApplication`'s destructor may run its
+    `Cleanup` after the app's own members are gone.
+- What it keeps in the saved UI state goes through `PersistJson`: what its `save` function
+  gives is kept under a section and a key, and `RestoreUIState` hands it to its `restore`
+  function. `views::PersistTable` is built on it.
 - What a control inside `GUIApplication` uses that isn't otherwise public is in the
-  Extensions group of `gui_application.h`:
+  "For controls outside GUIApplication" group of `gui_application.h`:
   - `ScheduleFrameAt`: a frame at a later time, for a control that changes by itself
   - `CloseOnPressOutside`: a popover that closes on a press elsewhere
   - `RetireWindow`: close a popup window whose state went
@@ -1019,6 +1048,24 @@ can't add members to `GUIApplication`. Its controls are free functions that take
   - `ButtonGroupItemStyle` and `NoteButtonGroupItem`: a button of its own inside
     `BeginButtonGroup`
   - `LastStatusBar`: where a window's status bar is
+  - `StylesGeneration`: when to look the styles up again
+  - `ReportMisuse`: an End without its Begin, and the like
+  - `RegisterTabStop`: a control in the Tab order
+  - `TitleBarCaption`: a strip in the title bar that drags the window
+  - `ClaimCommandMode`: the command mode while the focus is in the control
+  - `RebuildCachedScopesAbove`: a cached scope around the control built again
+  - `ContextMenuScreenPos`: where the context menu opening was asked for
+  - `PendingLabelText`: the label just before the control, for a popup's title
+  - `BeginFieldBox` and `EndFieldBox`: a field with a caption or a unit
+  - `SetFieldRowFill`: fields that fill their row (a node's property row)
+  - `ClaimSwatchStyle`, `NoteSwatchClaim` and `ReplayedSwatches`: color swatches
+  - `CollectPropagatedAncestors`: the elements around one that show its state
+  - `ReorderDrag`, `CurrentTabBar`, `CurrentTab` and `CurrentWindowID`: the drag and the
+    tab bar, tab and window being built
+  - `OnFrameStage`, `OnInputDispatched` and `OnBeforeStylesCleared`: the hooks above
+  - `PersistJson`, `SaveWindowPlace`, `ReadWindowPlace` and `RestoreWindowPlace`: saved UI state
+- In `GUITheme`: `VariableColor`, a theme color looked up again after each load, and
+  `RegisterDropdownParts`, a dropdown trigger's text and arrow parts.
 
 ## Decide for each control
 

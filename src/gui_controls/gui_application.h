@@ -1,11 +1,11 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <memory>
-#include <type_traits>
 #include <optional>
 #include <unordered_map>
 #include <unordered_set>
@@ -63,31 +63,21 @@
 #include <gui_controls/gui_default_handlers.h>
 #include <gui_controls/gui_tooltip_manager.h>
 #include <gui_controls/gui_menu_manager.h>
-#include <gui_controls/gui_dock_node.h>
+#include <gui_controls/gui_tab_types.h>
 #include <gui_controls/gui_theme.h>
 #include <gui_controls/gui_content.h>
-#include <gui_controls/gui_curve_types.h>
-#include <gui_controls/gui_plot_types.h>
-#include <gui_controls/gui_viewport_types.h>
-#include <gui_controls/gui_timeline_types.h>
 #include <gui_controls/controls_toolbar_dock.h>
 #include <gui_core/gui_result.h>
+#include <gui_core/gui_json.h>
 
 #include <gui_controls/gui_widget_state_types.h>
-#include <gui_controls/gui_node_view_types.h>
-#include <gui_controls/gui_table_types.h>
-#include <gui_controls/gui_tree_grid_types.h>
-#include <gui_controls/gui_docking_types.h>
-#include <gui_controls/gui_layout_presets.h>
 
 #include <gui_controls/subsystems/gui_subsystem_state.h>
 #include <gui_controls/subsystems/gui_label_group_subsystem.h>
 #include <gui_controls/subsystems/gui_button_group_subsystem.h>
-#include <gui_controls/subsystems/gui_color_picker_subsystem.h>
-#include <gui_controls/subsystems/gui_gradient_editor_subsystem.h>
+#include <gui_controls/subsystems/gui_swatch_styles.h>
 #include <gui_controls/subsystems/gui_reorderable_subsystem.h>
 #include <gui_controls/subsystems/gui_ui_cache_subsystem.h>
-#include <gui_controls/gui_app_extension.h>
 
 namespace tachyon
 {
@@ -209,11 +199,7 @@ namespace tachyon
         std::unique_ptr<MenuRectsSubsystem>        m_menuRects;
         std::unique_ptr<LabelGroupSubsystem>       m_labelGroup;
         std::unique_ptr<ButtonGroupSubsystem>      m_buttonGroup;
-        std::unique_ptr<ColorPickerSubsystem>      m_colorPickerSub;
-        std::unique_ptr<GradientEditorSubsystem>   m_gradientEditorSub;
-        std::unique_ptr<RenameSubsystem>           m_renameSub;
         std::unique_ptr<ReorderableSubsystem>      m_reorderable;
-        std::unique_ptr<DockTabDragSubsystem>      m_dockTabDragSub;
         ToolbarWindowDragSubsystem                 m_toolbarWindowDrag{};
         std::unique_ptr<UICacheManager>            m_uiCache;
 
@@ -261,107 +247,6 @@ namespace tachyon
 
         ///@}
 
-
-        /// @name Panels and floating windows
-        ///@{
-
-        /// Adds a panel to `panels` (usually a DockingLayout's). onPanelGUI builds its content;
-        /// onEnable / onDisable run when it becomes visible / hidden. panelType names its kind,
-        /// which saved UI state matches panels by (else the title).
-        void CreatePanel(std::unordered_map<tachyon::ID, tachyon::Panel>& panels, ID id, std::string title, tachyon::IconID icon,
-                         std::function<void()> onPanelGUI,
-                         std::string panelType = {},
-                         std::function<void()> onEnable = {},
-                         std::function<void()> onDisable = {});
-
-        /// As above, with a new static ID, which it returns. The ID goes back when the panel is
-        /// closed (its tab, its window, its document, or a layout applied without it).
-        tachyon::ID CreatePanel(std::unordered_map<tachyon::ID, tachyon::Panel>& panels, std::string title, tachyon::IconID icon,
-                            std::function<void()> onPanelGUI,
-                            std::string panelType = {},
-                            std::function<void()> onEnable = {},
-                            std::function<void()> onDisable = {})
-        {
-            ID id = idManager.CreateStaticID();
-            CreatePanel(panels, id, std::move(title), icon, std::move(onPanelGUI),
-                        std::move(panelType), std::move(onEnable), std::move(onDisable));
-            panels[id].internal.ownsID = true;
-            return id;
-        }
-
-
-        /// Panel lifecycle. A panel is enabled iff it is the selectedTab of a leaf reachable
-        /// from layout.root; the docking enables the visible ones each frame.
-        /// DisableAllPanels brackets disruptive operations (theme reload, preset swap).
-        void DisableAllPanels(DockingLayout& layout);
-
-        /// One OS window per floating toolbar. Closed windows are erased and their IDs released.
-        void EmitFloatingToolbarWindows(std::vector<struct FloatingToolbarItem>& floatingItems,
-                                        const struct FloatingToolbarOptions* options = nullptr);
-
-        /// Dock leaf whose tab bar contains screenPos, plus its owning layout (needed by
-        /// TransferPanel for cross-layout drops). {nullptr, nullptr} on miss.
-        DockLeafResult FindDockLeafAtScreenPos(tachyon::int2 screenPos);
-
-        /// The leaf whose content (as last laid out) holds screenPos, the part of it the point
-        /// is in (an edge, or Center), and its layout; none off every leaf's content. Tab bars
-        /// aren't content: FindDockLeafAtScreenPos finds those.
-        DockDropResult FindDockDropTargetAtScreenPos(tachyon::int2 screenPos);
-
-        /// Call from OnGUI after the main docking container. Empty windows are closed.
-        void EmitFloatingDockWindows();
-        /// With documents in several main windows: in each, after its Documents, the windows of
-        /// the panels torn from its documents. They belong to it, and to the window a document
-        /// is moved to.
-        void EmitFloatingDockWindows(const DocumentSet& documents);
-        /// Moves a docked panel into its own window at a screen position, as tearing its tab
-        /// off does; the window's Dock button returns it. False if the layout hasn't the panel.
-        bool FloatPanel(DockingLayout& layout, ID panelID, int2 screenPos);
-        /// Before an app destroys `layout`: closes the windows of the panels torn off it (they
-        /// would dock back into it) and stops saving it.
-        void ForgetDockingLayout(DockingLayout& layout);
-        /// Closes a layout for good, as ForgetDockingLayout does, and empties it: its panels are
-        /// hidden (onDisable) and destroyed, and the IDs CreatePanel made for them and its
-        /// tree's go back. Call it before the app destroys a layout it made, or at exit.
-        void ReleaseDockingLayout(DockingLayout& layout);
-
-        /// Closes the window for good: its panels are disabled and destroyed.
-        void CloseFloatingDockWindow(size_t index);
-
-        /// Closes the panel at `tabIndex` of a docked leaf, as the tab's Close action does.
-        void CloseDockedPanel(DockingLayout& layout, DockNode& leaf, int tabIndex);
-        /// For a control with shortcuts of its own (CommandManager::RegisterMode): while the
-        /// focus is within `owner`, the command mode is `mode`; once it's within none, Default
-        /// again. Call it as the control is built, every frame it is. The mode is set once a
-        /// frame, before input is handled, from where the focus is, so two controls of one mode
-        /// (two panels of a kind) don't undo each other. Default claims nothing.
-        void ClaimCommandMode(ID owner, CommandMode mode);
-
-        /// Closes a panel of `layout` for good, wherever it is: out of its tree (its leaf
-        /// closing up when it empties), hidden first (onDisable) if it's shown, its ID back when
-        /// CreatePanel made it. Its callbacks, and what they hold, are destroyed when the next
-        /// frame starts, so it can be called from an input handler.
-        void ClosePanel(DockingLayout& layout, ID panelID);
-
-        /// Adds a document at the end of `set`, with new static IDs and an empty layout, which
-        /// the caller fills (CreatePanel, MakeLeaf). The first one added becomes the active one.
-        Document& CreateDocument(DocumentSet& set, std::string name, std::string extension, std::string kind,
-                                 tachyon::IconID icon);
-        /// Closes `set`'s document at `index` for good: its panels are disabled and destroyed,
-        /// its torn-off panel windows closed, its IDs released and its layout no longer saved
-        /// (PersistDocking). The active document stays
-        /// active; when it's the one closed, the next one (else the one before) takes over.
-        /// Call from OnGUI, not from an input handler.
-        void CloseDocument(DocumentSet& set, int index);
-        /// Closes every document of `set`, as CloseDocument does each: at exit, say.
-        void CloseAllDocuments(DocumentSet& set);
-
-        /// Moves a panel from sourceNode/sourceLayout to targetLayout, fixing up selectedTab.
-        static void TransferPanel(tachyon::ID panelID, tachyon::DockNode* sourceNode,
-                                  DockingLayout* sourceLayout,
-                                  DockingLayout* targetLayout);
-
-        ///@}
 
         /// @name Setup and resources
         ///@{
@@ -705,101 +590,6 @@ namespace tachyon
 
         ///@}
 
-        /// @name Timeline
-        ///@{
-
-        /// Playback on one row: go to the start, step back a frame, play or pause, step on a
-        /// frame, go to the end and loop; the time and frame; and a scrubber with ticks (every
-        /// second when there's room), the `progress` fill, a line per marker and the playhead.
-        /// A press or drag on the scrubber moves the playhead there, onto a frame. Keys on the
-        /// focused scrubber: Space plays or pauses, Left / Right step a frame, Page Down /
-        /// Page Up go to the previous / next marker, Home / End to the ends; Escape during a
-        /// drag puts the playhead back. A step is a frame, or a hundredth of the length
-        /// without frames; stepping pauses.
-        /// Edits `state`; the app moves it on while it plays (AdvanceTimeline). Returns true
-        /// on the frame the user changed it.
-        bool        Timeline(ID id, TimelineState& state, const TimelineOptions& options, LayoutOverride&& constraints = {});
-        /// As above, with the call site as the ID.
-        inline bool Timeline(       TimelineState& state, const TimelineOptions& options, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return Timeline(idManager.AllocateDynamicID(site), state, options, std::move(constraints)); }
-
-        /// A timeline editor over `view`: a toolbar (the transport, with the previous and next
-        /// key in place of the frame steps; the time; the frame rate; Snap; zoom), the track
-        /// list beside the ruler and the lanes, and a scroll bar under them.
-        /// - The track list: groups (a chevron, a color chip, eye and lock), properties (a
-        ///   button to key them at the playhead), audio (mute, solo) and events; a filter and
-        ///   an add button (`onAddTrack`) over it; a right click opens `onTrackContextMenu`.
-        /// - The ruler: a press or drag moves the playhead; Shift + drag sets the loop range,
-        ///   its ends drag, Ctrl + click clears it.
-        /// - The lanes: keys (a group's summed up), audio clips with their waveform, events.
-        ///   A click selects a key (Shift adds, Ctrl toggles), a drag on the empty lanes
-        ///   selects those in a box, and a drag on a selected key moves them all, onto frames
-        ///   while Snap is on; Escape puts them back.
-        /// - Over the ruler and the lanes, the wheel zooms round the pointer and Shift + the
-        ///   wheel pans; a drag with the right button pans along the time and scrolls the
-        ///   rows.
-        /// - Keys on the focused lanes: Delete removes the selected keys, Left / Right move
-        ///   them a frame, Ctrl+A selects them all, K keys the selected track at the playhead,
-        ///   Space plays or pauses, Home / End go to the ends, Escape clears the selection.
-        /// Every change to the tracks or the loop range is a TimelineEdit, handed to the data's
-        /// `onEdit` for undo; the playhead and selection change directly. `view` is a
-        /// TimelineView, or `{ data, state }` for one of several editors of the same tracks.
-        void        TimelineEditor(ID id, TimelineViewRef view, LayoutOverride&& constraints = {});
-        /// As above, with the call site as the ID.
-        inline void TimelineEditor(       TimelineViewRef view, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { TimelineEditor(idManager.AllocateDynamicID(site), view, std::move(constraints)); }
-
-        ///@}
-
-        /// @name Curves
-        ///@{
-
-        /// A curve in a box, over the curves' range: a click opens the curve editor (CurveEditor)
-        /// in a window under it. Every change comes to the curves' `onEdit`, already applied.
-        /// True on the frame after a change made in it, as a field's is. `view` is a CurveView,
-        /// or `{ data, state }` for one of several views of the same curves.
-        ///     CurveView falloff;   // a member: one channel, keys over 0 to 1
-        ///     Label("Falloff");
-        ///     CurveField(idManager.AllocateDynamicID("falloff"), falloff);
-        bool        CurveField(ID id, CurveViewRef view, LayoutOverride&& constraints = {});
-        /// As above, with the call site as the ID.
-        inline bool CurveField(       CurveViewRef view, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return CurveField(idManager.AllocateDynamicID(site), view, std::move(constraints)); }
-
-        /// The curve editor a CurveField opens, as a control of its own: the channels and the
-        /// selected key's time and value over the plot; the keys, their tangent handles and the
-        /// grid on it; the presets and the wrap modes under it.
-        void        CurveEditor(ID id, CurveViewRef view, LayoutOverride&& constraints = {});
-        /// As above, with the call site as the ID.
-        inline void CurveEditor(       CurveViewRef view, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { CurveEditor(idManager.AllocateDynamicID(site), view, std::move(constraints)); }
-
-        /// Series of values as lines, bars or areas over the x range (a histogram's channels),
-        /// with a chip per series to show one on its own, the values under the pointer, and
-        /// handles dragged along x under the plot. True on the frame after a handle moved in
-        /// it. `view` is a PlotView, or `{ data, state }` for one of several views of a plot.
-        ///
-        ///     PlotView levels;   // a member
-        ///     levels.series  = { PlotSeries{ .name = "Luma", .values = HistogramBins(lumas, 256) } };
-        ///     levels.handles = { { "Black", 0.0f }, { "White", 1.0f } };
-        ///     if (Plot(idManager.AllocateDynamicID("levels"), levels))
-        ///         ApplyLevels(levels.handles[0].x, levels.handles[1].x);
-        bool        Plot(ID id, PlotViewRef view, LayoutOverride&& constraints = {});
-        /// As above, with the call site as the ID.
-        inline bool Plot(       PlotViewRef view, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return Plot(idManager.AllocateDynamicID(site), view, std::move(constraints)); }
-
-        /// A 3D view: the app's scene, drawn by `view.onRender` into an image the library keeps
-        /// at the view's size, a camera the mouse moves round it, the move, rotate and scale
-        /// gizmos over the selection, the tools down the left and the axes at the top right.
-        /// True on the frame after a gizmo's drag changed the selection.
-        ///
-        ///     ViewportView scene;   // a member
-        ///     scene.onRender = [this](const ViewportRenderContext& ctx) { DrawScene(ctx); };
-        ///     scene.onClick  = [this](const Ray& ray, KeyModifier) { Pick(ray); };
-        ///     if (Viewport(idManager.AllocateDynamicID("scene"), scene, LayoutOverride{}.FlexGrow(1)))
-        ///         MoveSelected(scene.selection);
-        bool        Viewport(ID id, ViewportView& view, LayoutOverride&& constraints = {});
-        /// As above, with the call site as the ID.
-        inline bool Viewport(       ViewportView& view, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return Viewport(idManager.AllocateDynamicID(site), view, std::move(constraints)); }
-
-        ///@}
-
         /// @name Menus and message dialogs
         ///@{
 
@@ -961,6 +751,11 @@ namespace tachyon
         /// A tooltip with any content on targetID: build it while this returns true.
         /// EndTooltip is called either way.
         bool BeginTooltip(ID targetID);
+        /// A tooltip's box: the plain one; a few lines; property help's, on the popup surface; an
+        /// error's, on the popup surface with an error border.
+        enum class TooltipBox : uint8_t { Plain, Lines, Help, Error };
+        /// As above, in the `box` look (a few lines, say).
+        bool BeginTooltip(ID targetID, TooltipBox box);
         /// As above, on the control just drawn.
         inline bool BeginTooltip() { return BeginTooltip(elementStorage.GetLastItemID()); }
         /// Closes BeginTooltip; called whether or not it returned true.
@@ -1059,8 +854,6 @@ namespace tachyon
         /// Enables the retained-render cache (on by default). When off, every scope rebuilds.
         void        SetDrawCacheEnabled(bool enabled) { if (m_uiCache) m_uiCache->SetDrawCacheEnabled(enabled); }
 
-        /// Invalidates a docked panel's cached content by panel id. Safe from event handlers.
-        void        InvalidatePanel(ID panelId);
 
         /// Undecorated flex containers; the Wrap variants wrap onto further lines/columns.
         bool        BeginHorizontal(ID id, StyleRef style, LayoutOverride&& constraints = {});
@@ -1111,6 +904,9 @@ namespace tachyon
         bool BeginToolbar(bool horizontal = true);
         /// Closes BeginToolbar.
         void EndToolbar();
+        /// One OS window per floating toolbar. Closed windows are erased and their IDs released.
+        void EmitFloatingToolbarWindows(std::vector<struct FloatingToolbarItem>& floatingItems,
+                                        const struct FloatingToolbarOptions* options = nullptr);
 
         ///@}
 
@@ -1200,84 +996,9 @@ namespace tachyon
 
         ///@}
 
-        /// @name List and tree views
+        /// @name Drag and drop, and the states controls are built in
         ///@{
 
-        // ---- ListView: scrollable list with selectable items ----
-        /// Opens a list view of ListItems. selectedIndex (optional) holds the selection, which a
-        /// click or Up / Down changes; itemCount bounds the keys. dragDrop (optional) lets items be dragged.
-        bool        BeginListView(ID id, int* selectedIndex, int itemCount, ItemDragDropConfig* dragDrop, StyleRef style, LayoutOverride&& constraints = {});
-        /// As above, without drag and drop.
-        inline bool BeginListView(ID id, int* selectedIndex, int itemCount, StyleRef style, LayoutOverride&& constraints = {}) { return BeginListView(id, selectedIndex, itemCount, nullptr, style, std::move(constraints)); }
-        /// As above, without drag and drop, in the theme's list style.
-        inline bool BeginListView(ID id, int* selectedIndex, int itemCount, LayoutOverride&& constraints = {}) { return BeginListView(id, selectedIndex, itemCount, nullptr, theme.listViewStyleRef, std::move(constraints)); }
-        /// As above, with the call site as the ID.
-        inline bool BeginListView(       int* selectedIndex, int itemCount, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return BeginListView(idManager.AllocateDynamicID(site), selectedIndex, itemCount, nullptr, theme.listViewStyleRef, std::move(constraints)); }
-        /// As above, with drag and drop, in the theme's list style.
-        inline bool BeginListView(ID id, int* selectedIndex, int itemCount, ItemDragDropConfig* dragDrop, LayoutOverride&& constraints = {}) { return BeginListView(id, selectedIndex, itemCount, dragDrop, theme.listViewStyleRef, std::move(constraints)); }
-        /// As above, with the call site as the ID.
-        inline bool BeginListView(       int* selectedIndex, int itemCount, ItemDragDropConfig* dragDrop, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return BeginListView(idManager.AllocateDynamicID(site), selectedIndex, itemCount, dragDrop, theme.listViewStyleRef, std::move(constraints)); }
-        /// As above, with the call site as the ID, in `style`.
-        inline bool BeginListView(       int* selectedIndex, int itemCount, ItemDragDropConfig* dragDrop, StyleRef style, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return BeginListView(idManager.AllocateDynamicID(site), selectedIndex, itemCount, dragDrop, style, std::move(constraints)); }
-        /// As above, without drag and drop, with the call site as the ID, in `style`.
-        inline bool BeginListView(       int* selectedIndex, int itemCount, StyleRef style, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return BeginListView(idManager.AllocateDynamicID(site), selectedIndex, itemCount, nullptr, style, std::move(constraints)); }
-        /// Closes BeginListView.
-        void EndListView();
-
-        /// A list item's index by ID, for end-of-frame handlers; -1 if unknown. Filled only for
-        /// lists with drag and drop.
-        int FindListItemIndex(tachyon::ID id) const;
-
-        /// One item of a list view, drawn selected when it is the selected index. True when clicked.
-        bool        ListItem(ID id, const GUIContent& content, StyleRef style, LayoutOverride&& constraints = {});
-        /// As above, in the theme's item style.
-        inline bool ListItem(ID id, const GUIContent& content, LayoutOverride&& constraints = {}) { return ListItem(id, content, theme.listItemStyleRef, std::move(constraints)); }
-        /// As above, with the call site as the ID.
-        inline bool ListItem(       const GUIContent& content, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return ListItem(idManager.AllocateDynamicID(site), content, theme.listItemStyleRef, std::move(constraints)); }
-        /// As above, with the call site as the ID, in `style`.
-        inline bool ListItem(       const GUIContent& content, StyleRef style, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return ListItem(idManager.AllocateDynamicID(site), content, style, std::move(constraints)); }
-
-
-        /// Recomputes skipCount / ancestorLineMask / isLastSibling from row depths.
-        /// Call after any structural change. O(n^2) worst case.
-        static void RebuildTreeViewIndex(std::vector<TreeViewRow>& rows);
-
-        /// Writes the flat indices of the rows shown to visibleIdx: those under no closed
-        /// branch, the open ones being in `openRows` (by TreeViewRowKey).
-        static void WalkTreeViewVisibility(const std::vector<TreeViewRow>& rows,
-                                           const std::unordered_set<ID>& openRows,
-                                           std::vector<int>& visibleIdx);
-        /// As above, for a tree drawn by a table with `state`, open as its openRows says: when
-        /// rows were opened or closed, its selection stays on the same rows (row IDs are
-        /// visible positions). For a tree built on VirtualTable directly; VirtualTreeView does
-        /// this itself.
-        static void WalkTreeViewVisibility(const std::vector<TreeViewRow>& rows,
-                                           std::vector<int>& visibleIdx, TableState& state);
-        /// The TreeCell open state of flat row `flat` in the view with `state`: its key in
-        /// state.openRows, or nothing for a row without children.
-        static TreeOpenRef TreeViewOpenRef(const std::vector<TreeViewRow>& rows, size_t flat, TableState& state)
-        {
-            const TreeViewRow& row = rows[flat];
-            return row.HasChildren() ? TreeOpenRef{ .set = &state.openRows, .key = TreeViewRowKey(row, flat) } : TreeOpenRef{};
-        }
-
-        /// Single-column virtualized tree view (a VirtualTable with one TreeCell column).
-        /// A non-empty header shows the header row.
-        void VirtualTreeView(ID id,
-                             std::vector<TreeViewRow>& rows,
-                             std::vector<int>& visibleIdx,
-                             TableState& state,
-                             StyleRef style = {},
-                             LayoutOverride&& constraints = {},
-                             std::string_view header = {});
-        /// As above, with the call site as the ID.
-        inline void VirtualTreeView(std::vector<TreeViewRow>& rows, std::vector<int>& visibleIdx, TableState& state,
-                                    StyleRef style = {}, LayoutOverride&& constraints = {}, std::string_view header = {},
-                                    std::source_location site = std::source_location::current())
-            { VirtualTreeView(idManager.AllocateDynamicID(site), rows, visibleIdx, state, style, std::move(constraints), header); }
-
-        /// The tree row a drag is over (drives the drop indicator), or Invalid.
-        ID TreeDropTargetRow() const { return m_treeDropState.targetRowID; }
 
         /// Whether files or text from another application are dragged over one of the app's
         /// windows. What's dragged is known only once it's dropped.
@@ -1334,179 +1055,6 @@ namespace tachyon
             return (element.flags & ElementFlags::ShownFocused) != ElementFlags::None
                 || guiStateManager.Interaction().IsFocusVisible();
         }
-
-        ///@}
-
-        /// @name Grid views
-        ///@{
-
-        // ---- GridView: 2D icon grid (like file explorer) ----
-        /// Opens a grid view of GridViewItems. selectedIndex (optional) holds a single selection,
-        /// multiSelect (optional) a multi-selection; dragDrop (optional) lets items be dragged.
-        /// Arrow keys move the selection.
-        bool        BeginGridView(ID id, int* selectedIndex, StyleRef style, MultiSelectState* multiSelect = nullptr, ItemDragDropConfig* dragDrop = nullptr, LayoutOverride&& constraints = {});
-        /// As above, in the theme's grid style.
-        inline bool BeginGridView(ID id, int* selectedIndex = nullptr, MultiSelectState* multiSelect = nullptr, ItemDragDropConfig* dragDrop = nullptr, LayoutOverride&& constraints = {}) { return BeginGridView(id, selectedIndex, theme.gridViewStyleRef, multiSelect, dragDrop, std::move(constraints)); }
-        /// As above, with the call site as the ID, in `style`.
-        inline bool BeginGridView(int* selectedIndex, StyleRef style, MultiSelectState* multiSelect = nullptr, ItemDragDropConfig* dragDrop = nullptr, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return BeginGridView(idManager.AllocateDynamicID(site), selectedIndex, style, multiSelect, dragDrop, std::move(constraints)); }
-        /// As above, with the call site as the ID, in the theme's grid style.
-        inline bool BeginGridView(int* selectedIndex, MultiSelectState* multiSelect = nullptr, ItemDragDropConfig* dragDrop = nullptr, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return BeginGridView(idManager.AllocateDynamicID(site), selectedIndex, theme.gridViewStyleRef, multiSelect, dragDrop, std::move(constraints)); }
-        /// Closes BeginGridView.
-        void EndGridView();
-
-        /// renameBuffer (optional) enables in-place rename: F2, Ctrl+Shift+Click or a slow
-        /// re-click opens an editor. Enter commits; Escape or focus loss cancels.
-        bool        GridViewItem(ID id, const GUIContent& content,
-                                 tachyon::ElementState extraState = tachyon::ElementState::None,
-                                 std::string* renameBuffer = nullptr,
-                                 StyleRef itemStyle = {},
-                                 LayoutOverride&& constraints = {});
-        /// As above, without rename.
-        inline bool GridViewItem(ID id, const GUIContent& content, LayoutOverride&& constraints)
-            { return GridViewItem(id, content, tachyon::ElementState::None, nullptr, {}, std::move(constraints)); }
-        /// As above, with the call site as the ID.
-        inline bool GridViewItem(const GUIContent& content, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current())
-            { return GridViewItem(idManager.AllocateDynamicID(site), content, tachyon::ElementState::None, nullptr, {}, std::move(constraints)); }
-        /// Without rename, in `style`.
-        inline bool GridViewItem(ID id, const GUIContent& content, StyleRef style, LayoutOverride&& constraints = {})
-            { return GridViewItem(id, content, tachyon::ElementState::None, nullptr, style, std::move(constraints)); }
-        /// Without rename, with the call site as the ID, in `style`.
-        inline bool GridViewItem(const GUIContent& content, StyleRef style, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current())
-            { return GridViewItem(idManager.AllocateDynamicID(site), content, tachyon::ElementState::None, nullptr, style, std::move(constraints)); }
-
-        /// Whether an inline rename editor (a grid item's, a tree row's) is open; an app that
-        /// sorts by name re-sorts once it closes.
-        bool IsRenaming() const { return m_renameSub && m_renameSub->isActive; }
-
-
-        /// generateItem(index, itemID) must emit exactly one cell, typically GridViewItem(itemID, ...).
-        /// itemID is a stable ranged sub-ID (index = id.value.subRangeParts.index), used for
-        /// selection and drag payloads. Cells are cellSize, with a 4px gap between columns.
-        void VirtualGridView(ID id, GridViewVirtualState& vstate,
-                             int itemCount, int2 cellSize,
-                             const std::function<void(int index, ID itemID)>& generateItem,
-                             int* selectedIndex = nullptr,
-                             MultiSelectState* multiSelect = nullptr,
-                             ItemDragDropConfig* dragDrop = nullptr,
-                             StyleRef scrollStyle = {},
-                             StyleRef rowStyle = {},
-                             LayoutOverride&& constraints = {});
-        /// As above, with the call site as the ID.
-        inline void VirtualGridView(GridViewVirtualState& vstate, int itemCount, int2 cellSize,
-                                    const std::function<void(int index, ID itemID)>& generateItem,
-                                    int* selectedIndex = nullptr, MultiSelectState* multiSelect = nullptr,
-                                    ItemDragDropConfig* dragDrop = nullptr, StyleRef scrollStyle = {}, StyleRef rowStyle = {},
-                                    LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current())
-            { VirtualGridView(idManager.AllocateDynamicID(site), vstate, itemCount, cellSize, generateItem, selectedIndex, multiSelect, dragDrop, scrollStyle, rowStyle, std::move(constraints)); }
-
-        ///@}
-
-        /// @name Tables
-        ///@{
-
-        // ---- Table: row x column data grid ----
-        /// Opens a table. Columns are described each frame; widths, selection and sort state
-        /// live in the caller's TableState. Rows are BeginRow / EndRow with Cell(text) or
-        /// Cell(emit); EndTable builds them as a VirtualTable. `columns` must stay valid until
-        /// EndTable.
-        bool  BeginTable(ID id, VirtualTableColumn* columns, size_t columnCount,
-                         TableState& state, StyleRef style,
-                         LayoutOverride&& constraints = {});
-        /// As above, in the theme's table style.
-        inline bool BeginTable(ID id, VirtualTableColumn* columns, size_t columnCount,
-                               TableState& state, LayoutOverride&& constraints = {})
-            { return BeginTable(id, columns, columnCount, state, theme.tableStyleRef, std::move(constraints)); }
-        /// As above, for a C array of columns.
-        template <size_t N>
-        inline bool BeginTable(ID id, VirtualTableColumn (&columns)[N], TableState& state,
-                               StyleRef style, LayoutOverride&& constraints = {})
-            { return BeginTable(id, columns, N, state, style, std::move(constraints)); }
-        /// As above, for a C array of columns, in the theme's table style.
-        template <size_t N>
-        inline bool BeginTable(ID id, VirtualTableColumn (&columns)[N], TableState& state,
-                               LayoutOverride&& constraints = {})
-            { return BeginTable(id, columns, N, state, theme.tableStyleRef, std::move(constraints)); }
-        /// As above, with the call site as the ID.
-        inline bool BeginTable(VirtualTableColumn* columns, size_t columnCount, TableState& state, StyleRef style,
-                               LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current())
-            { return BeginTable(idManager.AllocateDynamicID(site), columns, columnCount, state, style, std::move(constraints)); }
-        /// As above, with the call site as the ID, in the theme's table style.
-        inline bool BeginTable(VirtualTableColumn* columns, size_t columnCount, TableState& state,
-                               LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current())
-            { return BeginTable(idManager.AllocateDynamicID(site), columns, columnCount, state, theme.tableStyleRef, std::move(constraints)); }
-        /// As above, for a C array of columns, with the call site as the ID.
-        template <size_t N>
-        inline bool BeginTable(VirtualTableColumn (&columns)[N], TableState& state, StyleRef style,
-                               LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current())
-            { return BeginTable(idManager.AllocateDynamicID(site), columns, N, state, style, std::move(constraints)); }
-        /// As above, for a C array of columns, with the call site as the ID, in the theme's table style.
-        template <size_t N>
-        inline bool BeginTable(VirtualTableColumn (&columns)[N], TableState& state,
-                               LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current())
-            { return BeginTable(idManager.AllocateDynamicID(site), columns, N, state, theme.tableStyleRef, std::move(constraints)); }
-        /// Builds the recorded rows as a VirtualTable.
-        void EndTable();
-
-        /// Starts a row; its Cells fill the columns in order.
-        bool BeginRow();
-        /// Ends the row.
-        void EndRow();
-
-        /// Cells auto-advance to the next column.
-        void Cell(std::string_view text);
-
-        /// Custom-content cell: `emit` runs inside the cell during EndTable, so its
-        /// captures must live until then.
-        void Cell(std::function<void()> emit);
-
-        /// Tree-style first column: [indent][arrow or spacer][optional icon][text].
-        ///
-        ///   depth              horizontal indent (pixels = depth * theme.treeTableIndent).
-        ///   isOpen             where the row's open state lives: empty for leaves (no
-        ///                      arrow), else a bool of yours or a view's open rows (see
-        ///                      TreeViewOpenRef). Clicks toggle it.
-        ///   icon               optional leading icon rendered between arrow and text.
-        ///   ancestorLineMask   bit d set iff the ancestor at depth d+1 has a next sibling
-        ///                      (its guide line passes through this row at column d).
-        ///   isLastSibling      true -> own-depth L-tick stops at row center.
-        ///   renameBuffer       optional; enables in-place rename (F2 / Ctrl+Shift+Click / slow re-click).
-        ///   reserveExpander    false drops the arrow slot for leaves (for flat trees).
-        ///
-        /// Arrow clicks toggle without selecting; other clicks select the row.
-        void TreeCell(std::string_view text, int depth, TreeOpenRef isOpen,
-                      IconID icon = IconID::Invalid,
-                      uint32_t ancestorLineMask = 0,
-                      bool isLastSibling = true,
-                      std::string* renameBuffer = nullptr,
-                      bool reserveExpander = true);
-        /// As above, the open state a bool of yours; null for leaves.
-        inline void TreeCell(std::string_view text, int depth, bool* isOpen,
-                             IconID icon = IconID::Invalid,
-                             uint32_t ancestorLineMask = 0,
-                             bool isLastSibling = true,
-                             std::string* renameBuffer = nullptr,
-                             bool reserveExpander = true)
-            { TreeCell(text, depth, TreeOpenRef{ .flag = isOpen }, icon, ancestorLineMask, isLastSibling, renameBuffer, reserveExpander); }
-
-        /// Virtual-scrolled table: emits only the visible rows, under one ranged ID.
-        /// Frozen columns get their own body section (left / mid / right), scroll-synced.
-        ///
-        ///   columns       : each carries its own generateCell(rowIndex), so reordering
-        ///                   the array reorders headers and cells together. A C array
-        ///                   converts to the span.
-        ///   rowHeight     : row-height floor; 0 uses the style's natural row height.
-        /// Headers, cell style and separators are TableState options.
-        void VirtualTable(ID id, TableState& state,
-                          std::span<VirtualTableColumn> columns,
-                          int totalRowCount,
-                          CssPx rowHeight = 0,
-                          StyleRef style = {},
-                          LayoutOverride&& constraints = {});
-        /// As above, with the call site as the ID.
-        inline void VirtualTable(TableState& state, std::span<VirtualTableColumn> columns, int totalRowCount,
-                                 CssPx rowHeight = 0, StyleRef style = {}, LayoutOverride&& constraints = {},
-                                 std::source_location site = std::source_location::current())
-            { VirtualTable(idManager.AllocateDynamicID(site), state, columns, totalRowCount, rowHeight, style, std::move(constraints)); }
 
         ///@}
 
@@ -1571,22 +1119,6 @@ namespace tachyon
 
         ///@}
 
-        /// @name Node view
-        ///@{
-
-        // ---- Node view: self-contained graph editor ----
-        // All state lives in the graph and its view state, so several views can coexist,
-        // of one graph too (a NodeViewState each).
-        /// Builds `view` (canvas, nodes, wires and overlays) in the current container: a NodeView,
-        /// or `{ graph, state }` for one of several views of a graph.
-        void RenderNodeView(NodeViewRef view);
-
-        /// Text property body aligned by the row's sockets: left => left, right => right,
-        /// both => centre. Call inside NodeProperty::renderBody.
-        void NodeText(std::string_view text);
-
-        ///@}
-
         /// @name Tabs
         ///@{
 
@@ -1634,46 +1166,6 @@ namespace tachyon
         inline bool Tab(       const GUIContent& content, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return Tab(idManager.AllocateDynamicID(site), content, theme.tabStyleRef, std::move(constraints)); }
         /// As above, with the call site as the ID, in `style`.
         inline bool Tab(       const GUIContent& content, StyleRef style, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return Tab(idManager.AllocateDynamicID(site), content, style, std::move(constraints)); }
-
-        ///@}
-
-        /// @name Docking
-        ///@{
-
-        // ---- DockingContainer ----
-        /// Builds `layout`'s docked panels (each one's onPanelGUI) in a container, enabling the
-        /// visible panels first. Then call EmitFloatingDockWindows.
-        bool BeginDockingContainer(ID id, DockingLayout* layout, StyleRef style, LayoutOverride&& constraints = {});
-        /// As above, in the theme's dock style.
-        inline bool BeginDockingContainer(ID id, DockingLayout* layout, LayoutOverride&& constraints = {})
-            { return BeginDockingContainer(id, layout, theme.dockContainerStyleRef, std::move(constraints)); }
-        /// As above, with the call site as the ID.
-        inline bool BeginDockingContainer(DockingLayout* layout, StyleRef style, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current())
-            { return BeginDockingContainer(idManager.AllocateDynamicID(site), layout, style, std::move(constraints)); }
-        /// As above, with the call site as the ID, in the theme's dock style.
-        inline bool BeginDockingContainer(DockingLayout* layout, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current())
-            { return BeginDockingContainer(idManager.AllocateDynamicID(site), layout, theme.dockContainerStyleRef, std::move(constraints)); }
-        /// Closes BeginDockingContainer.
-        void EndDockingContainer();
-
-        /// The document bar of `set`, under the title bar, and below it the active document's
-        /// panels, filling the rest of the window's column. Each tab is in its document type's
-        /// colors; a click shows that document, its close button (or Ctrl+W) asks
-        /// DocumentSet::onClose and closes it on the next frame. Then call EmitFloatingDockWindows.
-        void Documents(ID id, DocumentSet& set, LayoutOverride&& constraints = {});
-        /// The document bar of `set` alone: its tabs, "+", "N open" and the line in the active
-        /// document's color. With DocumentPanels, the two parts of Documents placed apart (the
-        /// bar in the title bar, say); call it first, once a frame. In
-        /// theme.titleBarDocumentsStyleRef, which fits it in a title bar, it leaves its line out:
-        /// DocumentLine draws it under the whole title bar.
-        void DocumentBar(ID id, DocumentSet& set, StyleRef style, LayoutOverride&& constraints = LayoutOverride::Auto());
-        /// As above, in the theme's document bar style.
-        inline void DocumentBar(ID id, DocumentSet& set, LayoutOverride&& constraints = LayoutOverride::Auto()) { DocumentBar(id, set, theme.documentBarStyleRef, std::move(constraints)); }
-        /// The line under the document bar of `set`, in the active document's color, across
-        /// what it's in: after the title bar the bar is in.
-        void DocumentLine(const DocumentSet& set, LayoutOverride&& constraints = LayoutOverride::Auto());
-        /// The active document's panels of `set`, after its DocumentBar.
-        void DocumentPanels(DocumentSet& set, LayoutOverride&& constraints = LayoutOverride::Auto());
 
         ///@}
 
@@ -1751,9 +1243,9 @@ namespace tachyon
 
 			if constexpr (TypeDimensions<T>::dimensions == 1)
             {
-                // Inside a node row, fill the body after the label so the node stays grid-aligned.
-                if (nodeRowFieldMinWidth > 0 && !constraints.HasFixedWidth())
-                    constraints.FlexGrow(1).MinWidth(Pixels{ nodeRowFieldMinWidth });
+                // In a row that fills (SetFieldRowFill), fill the body after the label.
+                if (m_fieldRowFill > 0 && !constraints.HasFixedWidth())
+                    constraints.FlexGrow(1).MinWidth(Pixels{ m_fieldRowFill });
                 bool modified = false;
                 RegisterControl(tachyon::Element { .id = id, .eventHandler = ReportingChanges(guiStateManager, &value, MakeNumericalBoxHandler(guiStateManager, value, config)),
                                                    .styleRef = style, .flags = ElementFlags::DoNotMeasureText },
@@ -2049,64 +1541,9 @@ namespace tachyon
         /// As EdgesField, for corner radii: top left, top right, bottom right and bottom left.
         bool CornersField(ID id, BoxCorners& value, NumericFieldConfig<int32_t> config = { .stepPerPixel = 0.25, .minVal = 0, .maxVal = 64 },
                           LayoutOverride&& constraints = {});
-        /// A shadow: its color over its offsets (X, Y), blur and spread. A transparent color
-        /// is no shadow. True when the value changed.
-        ///     BoxShadow shadow{ .y = 4, .blur = 12, .color = { 0, 0, 0, 90 } };
-        ///     ShadowField(idManager.AllocateDynamicID("shadow"), shadow);
-        bool ShadowField(ID id, BoxShadow& value, LayoutOverride&& constraints = {});
 
         ///@}
 
-
-        /// @name Color and gradient fields
-        ///@{
-
-        // ---- ColorField: swatch + color picker popup ----
-        /// A color swatch that opens a color picker; true when the color changed. allowHDR lets
-        /// the picker take brightness over 1.
-        bool        ColorField(ID id, tachyon::color4f& value, bool allowHDR, StyleRef style, LayoutOverride&& constraints = {});
-        /// As above, in the theme's color field style.
-        inline bool ColorField(ID id, tachyon::color4f& value, bool allowHDR = false, LayoutOverride&& constraints = {}) { return ColorField(id, value, allowHDR, theme.colorFieldStyleRef, std::move(constraints)); }
-        /// As above, with the call site as the ID.
-        inline bool ColorField(       tachyon::color4f& value, bool allowHDR, StyleRef style, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return ColorField(idManager.AllocateDynamicID(site), value, allowHDR, style, std::move(constraints)); }
-        /// As above, with the call site as the ID, in the theme's color field style.
-        inline bool ColorField(       tachyon::color4f& value, bool allowHDR = false, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return ColorField(idManager.AllocateDynamicID(site), value, allowHDR, theme.colorFieldStyleRef, std::move(constraints)); }
-        /// As above, for an 8-bit color.
-        bool        ColorField(ID id, tachyon::color4b& value, StyleRef style, LayoutOverride&& constraints = {});
-        /// As above, in the theme's color field style.
-        inline bool ColorField(ID id, tachyon::color4b& value, LayoutOverride&& constraints = {}) { return ColorField(id, value, theme.colorFieldStyleRef, std::move(constraints)); }
-        /// As above, with the call site as the ID.
-        inline bool ColorField(       tachyon::color4b& value, StyleRef style, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return ColorField(idManager.AllocateDynamicID(site), value, style, std::move(constraints)); }
-        /// As above, with the call site as the ID, in the theme's color field style.
-        inline bool ColorField(       tachyon::color4b& value, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current())                        { return ColorField(idManager.AllocateDynamicID(site), value, theme.colorFieldStyleRef, std::move(constraints)); }
-        /// The color picker's swatches, which the user adds to and removes from; set them to
-        /// start from the app's palette, read them to keep it. A palette of twelve to begin with.
-        void        SetColorSwatches(std::span<const tachyon::color4f> colors);
-        std::vector<tachyon::color4f> ColorSwatches() const;
-        /// Adds a color to the picker's recent ones, as OK does: newest first, each once, at
-        /// most 8. For colors the app restores from a previous run.
-        void        AddRecentColor(tachyon::color4f color);
-
-        // ---- GradientField: gradient swatch + editor popup ----
-        /// A gradient swatch that opens a gradient editor; true when the gradient changed.
-        bool        GradientField(ID id, tachyon::Gradient& value, StyleRef style, LayoutOverride&& constraints = {});
-        /// As above, in the theme's gradient swatch style.
-        inline bool GradientField(ID id, tachyon::Gradient& value, LayoutOverride&& constraints = {}) { return GradientField(id, value, theme.gradientSwatchStyleRef, std::move(constraints)); }
-        /// As above, with the call site as the ID.
-        inline bool GradientField(       tachyon::Gradient& value, StyleRef style, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return GradientField(idManager.AllocateDynamicID(site), value, style, std::move(constraints)); }
-        /// As above, with the call site as the ID, in the theme's gradient swatch style.
-        inline bool GradientField(       tachyon::Gradient& value, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return GradientField(idManager.AllocateDynamicID(site), value, theme.gradientSwatchStyleRef, std::move(constraints)); }
-        /// As above, for a GradientF: up to GradientF::kMaxStops stops, colors over 1 (HDR),
-        /// and each stop's interpolation to the next. The swatch shows it clamped to 0..1.
-        bool        GradientField(ID id, tachyon::GradientF& value, StyleRef style, LayoutOverride&& constraints = {});
-        /// As above, in the theme's gradient swatch style.
-        inline bool GradientField(ID id, tachyon::GradientF& value, LayoutOverride&& constraints = {}) { return GradientField(id, value, theme.gradientSwatchStyleRef, std::move(constraints)); }
-        /// As above, with the call site as the ID.
-        inline bool GradientField(       tachyon::GradientF& value, StyleRef style, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return GradientField(idManager.AllocateDynamicID(site), value, style, std::move(constraints)); }
-        /// As above, with the call site as the ID, in the theme's gradient swatch style.
-        inline bool GradientField(       tachyon::GradientF& value, LayoutOverride&& constraints = {}, std::source_location site = std::source_location::current()) { return GradientField(idManager.AllocateDynamicID(site), value, theme.gradientSwatchStyleRef, std::move(constraints)); }
-
-        ///@}
 
         /// @name Sliders
         ///@{
@@ -2572,10 +2009,6 @@ namespace tachyon
         template<class... A> auto LabelGroup(A&&... a)       { return Scope<&GUIApplication::EndLabelGroup>(*this, BeginLabelGroup(std::forward<A>(a)...)); }
         template<class... A> auto ButtonGroup(A&&... a)      { return Scope<&GUIApplication::EndButtonGroup>(*this, BeginButtonGroup(std::forward<A>(a)...)); }
         template<class... A> auto ToggleGroup(A&&... a)      { return Scope<&GUIApplication::EndToggleGroup>(*this, BeginToggleGroup(std::forward<A>(a)...)); }
-        template<class... A> auto Table(A&&... a)            { return Scope<&GUIApplication::EndTable>(*this, BeginTable(std::forward<A>(a)...)); }
-        template<class... A> auto Row(A&&... a)              { return Scope<&GUIApplication::EndRow>(*this, BeginRow(std::forward<A>(a)...)); }
-        template<class... A> auto ListView(A&&... a)         { return Scope<&GUIApplication::EndListView>(*this, BeginListView(std::forward<A>(a)...)); }
-        template<class... A> auto GridView(A&&... a)         { return Scope<&GUIApplication::EndGridView>(*this, BeginGridView(std::forward<A>(a)...)); }
         template<class... A> auto TabBar(A&&... a)           { return Scope<&GUIApplication::EndTabBar>(*this, BeginTabBar(std::forward<A>(a)...)); }
         template<class... A> auto Toolbar(A&&... a)          { return Scope<&GUIApplication::EndToolbar>(*this, BeginToolbar(std::forward<A>(a)...)); }
         template<class... A> auto StatusBar(A&&... a)        { return Scope<&GUIApplication::EndStatusBar>(*this, BeginStatusBar(std::forward<A>(a)...)); }
@@ -2586,8 +2019,6 @@ namespace tachyon
         template<class... A> auto Invalid(A&&... a)          { return Scope<&GUIApplication::EndInvalid>(*this, BeginInvalid(std::forward<A>(a)...)); }
         template<class... A> auto Selected(A&&... a)         { return Scope<&GUIApplication::EndSelected>(*this, BeginSelected(std::forward<A>(a)...)); }
         template<class... A> auto Indeterminate(A&&... a)    { return Scope<&GUIApplication::EndIndeterminate>(*this, BeginIndeterminate(std::forward<A>(a)...)); }
-        template<class... A> auto DockingContainer(A&&... a) { return Scope<&GUIApplication::EndDockingContainer>(*this, BeginDockingContainer(std::forward<A>(a)...)); }
-        template<class... A> auto DockingFrame(A&&... a)     { return Scope<&GUIApplication::EndDockingFrame>(*this, BeginDockingFrame(std::forward<A>(a)...)); }
         ///@}
 
         /// @name Boxes
@@ -2692,81 +2123,15 @@ namespace tachyon
 
         ///@}
 
-        /// @name Settings panel
-        ///@{
-
-        // ------------------------------------------------------------------
-        // Settings panel
-        // ------------------------------------------------------------------
-        // Two-pane settings panel: a page tree, a sizer, and the selected page's content.
-        // Owns only selection and tree width; page state belongs to the application.
-        /// What RenderSettingsPanel shows: its pages, the selected one and the tree width.
-        struct SettingsPanelState
-        {
-            /// A page: a stable ID, its name in the tree, and render, which builds its content.
-            struct Page
-            {
-                /// Stable across frames.
-                tachyon::ID               id;
-                /// Shown in the page tree.
-                std::string           name;
-                /// Builds the page's content while it is selected.
-                std::function<void()> render;
-                /// Before its name in the page list; optional.
-                IconID                icon = IconID::Invalid;
-            };
-
-            /// Added with AddPage.
-            std::vector<Page> pages;
-            /// Above the page list, as a small caption ("Preferences"); none when empty.
-            std::string       header;
-            /// The page shown; a click in the tree changes it.
-            tachyon::ID           selectedID = tachyon::ID::Invalid();
-            /// The page tree's width; its sizer changes it.
-            CssPx             treeWidth  = 200;
-
-            /// Tree-view backing state, rebuilt per frame; not part of the API.
-            struct Internal
-            {
-                std::vector<TreeViewRow> rows;
-                std::vector<int>         visibleIdx;
-                TableState               tableState;
-            } internal;
-
-            /// `id` must be stable. The first page added is selected initially.
-            tachyon::ID AddPage(tachyon::ID id, std::string_view name,
-                            std::function<void()> render)
-            {
-                return AddPage(id, name, IconID::Invalid, std::move(render));
-            }
-            /// As above, with an icon before its name in the page list.
-            tachyon::ID AddPage(tachyon::ID id, std::string_view name, IconID icon,
-                            std::function<void()> render)
-            {
-                pages.push_back({ id, std::string(name), std::move(render), icon });
-                if (selectedID == tachyon::ID::Invalid()) selectedID = id;
-                return id;
-            }
-        };
-
-        /// Renders into the current container; the caller provides the outer panel.
-        void RenderSettingsPanel(SettingsPanelState& state);
-
-        ///@}
-
         /// @name Saved UI state
         /// The UI's state as JSON text, which the host stores where and when it likes. Name
         /// what to keep once, by keys that stay the same between runs; the named objects
         /// must outlive the naming:
         ///
         ///     PersistWindow("main", mainWindowID);         // position, size, mode
-        ///     PersistDocking("dock", dockingLayout);       // panels by type, else title
-        ///     PersistTable("assets", tableState, columns); // column widths and order, by header
         ///     PersistToolbars("toolbars", toolbarSides);   // items by debugName
         ///     PersistValue("zoom", zoom);                  // an app setting, if it wants
-        ///     PersistDocuments("documents", windows);      // each main window's documents
         ///     PersistShortcuts("shortcuts", commandManager); // the shortcuts the user changed
-        ///     PersistLayoutPresets("layouts", presets);    // saved layouts, file types' layouts
         ///
         /// RestoreUIState applies saved text: windows when they are next declared, the rest
         /// at once. What it doesn't know (keys, panels, columns) is skipped.
@@ -2774,10 +2139,6 @@ namespace tachyon
 
         /// Keeps the window's position, size and mode.
         void PersistWindow(std::string key, ID windowID);
-        /// Keeps the layout's dock tree; panels are matched by type, else by title.
-        void PersistDocking(std::string key, DockingLayout& layout);
-        /// Keeps the table's column widths and order, matching columns by header.
-        void PersistTable(std::string key, TableState& state, std::span<VirtualTableColumn> columns);
         /// Keeps each side's toolbar items, by debugName.
         void PersistToolbars(std::string key, std::span<std::vector<ToolbarItem>, kToolbarSideCount> sides);
         /// Keeps an app value.
@@ -2788,51 +2149,31 @@ namespace tachyon
         void PersistValue(std::string key, float& value);
         /// As above, for a string.
         void PersistValue(std::string key, std::string& value);
-        /// Keeps the documents of each main window that `windows` lists when the state is
-        /// saved: their names, kinds and order, the active one, each one's dock tree, and the
-        /// window's position, size and mode. The app makes them again (TakeSavedDocuments).
-        void PersistDocuments(std::string key, std::function<std::vector<DocumentWindowRef>()> windows);
         /// Keeps the shortcuts that aren't the ones their commands were registered with,
         /// matching commands by mode name and description. Register the commands before
         /// RestoreUIState; ones it doesn't find keep their own.
         void PersistShortcuts(std::string key, CommandManager& commands);
-        /// Keeps the layouts the user saved and the file types' layouts; the app adds its
-        /// built-in ones itself, before or after RestoreUIState.
-        void PersistLayoutPresets(std::string key, LayoutPresets& presets);
+        /// Keeps a library's own state (views::PersistTable, say): what `save` gives, under
+        /// `section` and `key`. RestoreUIState gives what it finds there to `restore`.
+        /// A window's place: where it is, in which mode, and the monitor it was on (empty when
+        /// not known), as the saved UI state keeps it.
+        struct WindowPlace
+        {
+            IntRect    rect {};
+            WindowMode mode = WindowMode::Normal;
+            IntRect    monitor {};
+        };
+        /// The window's place as saved UI state keeps it; nothing when it isn't open.
+        std::optional<JsonValue> SaveWindowPlace(ID windowID) const;
+        /// SaveWindowPlace's text read back; nothing when it has no size.
+        static std::optional<WindowPlace> ReadWindowPlace(const JsonValue* saved);
+        /// Puts the window at `place` when it's next declared (OpenWindow), as RestoreUIState
+        /// does a persisted one.
+        void RestoreWindowPlace(ID windowID, const WindowPlace& place);
+        void PersistJson(std::string section, std::string key, std::function<JsonValue()> save,
+                         std::function<void(const JsonValue&)> restore);
         /// Keeps each theme's variables, set with SetThemeVariable.
         void PersistThemeVariables(std::string key);
-        /// The main windows of documents RestoreUIState read for `key`, in the order they were
-        /// listed; empty when none were saved. Taking them clears them. Make each document with
-        /// its panels, then RestoreDocumentLayout, and place each window with RestoreWindowPlace.
-        std::vector<SavedDocumentWindow> TakeSavedDocuments(std::string_view key);
-        /// Lays a document's panels out as saved, and gives them their own states back:
-        /// - panels by type, else title; with several of one kind, the n-th in the saved tree
-        ///   is the n-th the document has
-        /// - a panel the saved tree names that the document hasn't (a second of a kind, say)
-        ///   is made by `makePanel`, as for ApplyDockLayout; without it, it's left out
-        /// - the document's panels the saved tree doesn't have go to its first leaf
-        ///
-        /// False (the layout stays) when it can't be read.
-        bool RestoreDocumentLayout(Document& document, const SavedDocument& saved,
-                                   const std::function<std::optional<ID>(std::string_view key)>& makePanel = {});
-        /// Puts a window where `saved` was when it's next declared, as PersistWindow does
-        /// (on its monitor, or the same place on another). Nothing when no place was saved.
-        void RestoreWindowPlace(ID windowID, const SavedDocumentWindow& saved);
-        /// A layout's dock tree as text, panels by type, else title, as a LayoutPreset keeps
-        /// it; empty when it has none. Floating panels aren't in it.
-        std::string  SaveDockLayout(const DockingLayout& layout) const;
-        /// Lays a layout's panels out as `tree` (SaveDockLayout's text) says:
-        /// - a panel it names that the layout hasn't is made by `makePanel`, given the panel's
-        ///   type, else title; it creates the panel in layout.panels and returns its ID, or
-        ///   nullopt to leave it out
-        /// - with several of one kind in the tree, each is a panel of its own: the layout's
-        ///   own first, then ones `makePanel` makes
-        /// - panels it doesn't name are closed, as closing their tabs does
-        ///
-        /// False when the tree can't be read or has no panel left: the layout stays as it was.
-        /// Call it outside the layout's Docking, e.g. before it in the frame.
-        bool         ApplyDockLayout(DockingLayout& layout, std::string_view tree,
-                                     const std::function<std::optional<ID>(std::string_view key)>& makePanel = {});
         /// The named state as JSON text.
         std::string  SaveUIState() const;
         /// Applies JSON text from SaveUIState. An error when it doesn't parse, isn't an object
@@ -2841,24 +2182,15 @@ namespace tachyon
 
         ///@}
 
-        /// @name Extensions
-        /// A library of controls outside GUIApplication keeps its state per application in an
-        /// AppExtension (gui_app_extension.h).
+        /// @name For controls outside GUIApplication
+        /// A library of controls on top of this one (gui_dialogs, say) or an app's own:
+        /// what they need from the app that a member control reaches directly.
         ///@{
 
-        /// This application's T, made with T(*this) on first use and kept until Cleanup; its
-        /// hooks run from then on. T derives from AppExtension.
-        template<class T>
-        T& Extension()
-        {
-            static_assert(std::is_base_of_v<AppExtension, T>, "an extension derives from AppExtension");
-            const size_t slot = detail::AppExtensionSlot<T>();
-            if (slot >= m_extensions.size())
-                m_extensions.resize(slot + 1);
-            if (!m_extensions[slot])
-                AddExtension(slot, std::make_unique<T>(*this));
-            return static_cast<T&>(*m_extensions[slot]);
-        }
+        /// Counts the times the styles loaded: at the theme's first load and after every
+        /// reload, which clears every StyleRef and color style. A control outside the app that
+        /// keeps styles of its own looks them up again when this changes.
+        uint32_t StylesGeneration() const { return m_stylesGeneration; }
 
         /// A color style of `owner`'s own for a color the app gives (and may change any frame):
         /// changed in place while `owner` asks for it each frame, freed the frame after it
@@ -2878,6 +2210,74 @@ namespace tachyon
         StyleRef ButtonGroupItemStyle(StyleRef style);
         /// The element of the button styled with ButtonGroupItemStyle: the group keeps its first.
         void NoteButtonGroupItem(ElementRef ref);
+        /// Rebuilds the cached scopes (BeginCached) around `id` next frame: for a control whose
+        /// look changes outside its build, such as a scene drawn into an image.
+        void RebuildCachedScopesAbove(ID id) { m_cacheRebuildRequests.push_back(id); }
+        /// Where the context menu opening now was asked for: the right click, or the point
+        /// OpenContextMenu was given; empty when it opens below its target.
+        std::optional<int2> ContextMenuScreenPos() const { return contextMenuScreenPos; }
+        /// The color style slot of swatch `owner`: kept while `owner` asks for it every frame
+        /// (or a cached scope holding it is drawn from its capture), destroyed the frame after
+        /// it isn't. Invalid for a new swatch: make the style and store it there
+        /// (SetColorStyle), changed in place from then on.
+        VisualColorStyleIndex& ClaimSwatchStyle(ID owner);
+        /// Records that the cached scopes being built (BeginCached) use swatch `id`'s style, so
+        /// it's kept while they're drawn from their capture; ClaimSwatchStyle does it. For a
+        /// control that keeps swatch styles of its own (SwatchStyles), with ReplayedSwatches.
+        void NoteSwatchClaim(ID id);
+        /// The swatches of the cached scopes drawn from their capture this frame, as recorded
+        /// by NoteSwatchClaim: a control with swatch styles of its own keeps them alive
+        /// (SwatchStyles::KeepAlive) before it lets the unclaimed ones go.
+        std::span<const ID> ReplayedSwatches() const { return m_replayedSwatches; }
+        /// The text of the label just before the current control (empty without one): what a
+        /// popup it opens names in its title.
+        std::string PendingLabelText() const;
+        /// As PendingLabelText, the text system's own, valid until the text changes.
+        std::string_view PendingLabelTextView() const;
+        /// A box that draws the border of the field inside it (a field with a caption or a
+        /// unit): it takes the field's hover and focus, so its :hover / :focus rules show them.
+        void BeginFieldBox(ID id, StyleRef style, LayoutOverride&& constraints);
+        /// Closes BeginFieldBox.
+        void EndFieldBox();
+        /// Adds `id` to the Tab order, unless it's disabled.
+        void RegisterTabStop(ID id);
+        /// The PropagatesDescendantState ancestors of `leafID`'s element, innermost first.
+        static std::vector<ID> CollectPropagatedAncestors(const ElementStorage& storage, ID leafID);
+        /// The same into `out`, reusing its room.
+        static void CollectPropagatedAncestors(const ElementStorage& storage, ID leafID, std::vector<ID>& out);
+        /// Until set back to 0: the fields built fill the row they're in, at least `minWidth`
+        /// pixels wide, and a switch sits at the row's end (a node's property row, say).
+        void SetFieldRowFill(int32_t minWidth) { m_fieldRowFill = minWidth; }
+        /// For a control with shortcuts of its own (CommandManager::RegisterMode): while the
+        /// focus is within `owner`, the command mode is `mode`; once it's within none, Default
+        /// again. Call it as the control is built, every frame it is. The mode is set once a
+        /// frame, before input is handled, from where the focus is, so two controls of one mode
+        /// (two panels of a kind) don't undo each other. Default claims nothing.
+        void ClaimCommandMode(ID owner, CommandMode mode);
+        /// For a library that runs at points of the frame OnGUI can't reach (docking, say): `fn`
+        /// runs each frame at `stage`, after the app's own work there. Register once.
+        void OnFrameStage(FrameStage stage, std::function<void()> fn) { m_stageHooks[size_t(stage)].push_back(std::move(fn)); }
+        /// `fn` runs after each frame's input is handed to the elements, with the elements the
+        /// user acted on: under the pointer, captured or active for pointer input, focused for keys.
+        void OnInputDispatched(std::function<void(std::span<const ID> actedOn)> fn) { m_inputDispatchedHooks.push_back(std::move(fn)); }
+        /// `fn` runs when the theme reloads, before every style is cleared: for what must go
+        /// while its styles are still there (a panel's onDisable, say).
+        void OnBeforeStylesCleared(std::function<void()> fn) { m_stylesClearedHooks.push_back(std::move(fn)); }
+        /// A control in the open title bar whose own background is caption: its empty space
+        /// drags the window (a tab strip, say).
+        void TitleBarCaption(ID id) { m_titleBarCaptions.push_back(id); }
+        /// The reorder drag in progress (a tab, or a reorderable group's item): for a library
+        /// that takes a dragged tab elsewhere (docking).
+        ReorderableDragState& ReorderDrag() { return m_reorderable->Drag(); }
+        /// The tab bar being built (between BeginTabBar and EndTabBar): which of its tabs it
+        /// shows, say.
+        const TabBarState& CurrentTabBar() const { return m_tabBarState; }
+        /// The tab being built (between BeginTab and EndTab): its body's ID, say.
+        const TabState& CurrentTab() const { return m_tabState; }
+        /// The window being built (between BeginWindow and EndWindow); Invalid outside one.
+        ID CurrentWindowID() const { return activeWindowID; }
+        /// API misuse (e.g. an End without its Begin): logged once, and the caller carries on.
+        static void ReportMisuse(const char* message);
         /// Closes a popup window whose state went, and gives its static ID back a few frames
         /// later, once the window is gone (an ID handed out again meanwhile would find it).
         void RetireWindow(ID windowID);
@@ -2897,14 +2297,7 @@ namespace tachyon
         /// the library's own code and the tests.
         friend class GUIApplicationInternals;
 
-        /// The extensions by AppExtensionSlot (null for a type this app hasn't used), and in
-        /// the order they were made, which their hooks run in.
-        std::vector<std::unique_ptr<AppExtension>> m_extensions;
-        std::vector<AppExtension*>                 m_extensionOrder;
-        bool m_stylesLoaded = false;   ///< InitializeStyles succeeded last time it ran
-        void AddExtension(size_t slot, std::unique_ptr<AppExtension> extension);
-        /// Runs each extension's OnCleanup, then destroys them, the newest first.
-        void CleanupExtensions();
+        uint32_t m_stylesGeneration = 0;   ///< StylesGeneration
 
         /// Segmented's body: `pick` writes a clicked segment's index to the caller's value.
         bool SegmentedImpl(ID id, int selected, std::span<const std::string_view> options,
@@ -2919,17 +2312,7 @@ namespace tachyon
         uint64_t m_inputFlagsFrame = 0;
         void     RefreshCachedInputFlags();
 
-        /// Registers a swatch claim with the enclosing cached scopes so hit frames can keep it alive.
-        void NoteSwatchClaim(ID swatchID);
-        /// The text of the label just before the current control (empty without one).
-        std::string PendingLabelText() const;
-        /// As PendingLabelText, the text system's own, valid until the text changes.
-        std::string_view PendingLabelTextView() const;
-        /// How color swatches draw a color (the theme's checkerboard and alpha bar).
-        struct ColorSwatchLook SwatchLook() const;
 
-        /// Panel id -> its dock content (cached scope) id, for InvalidatePanel.
-        RecentIDMap<tachyon::ID>                           m_panelContentIDs;
 
         /// Save-stack for nested BeginToolbar/EndToolbar.
         std::vector<const ControlStyles*> controlStylesStack;
@@ -2945,54 +2328,11 @@ namespace tachyon
         FrameTimingSample frameTimingHistory[kFrameHistoryCount] = {};
         int               frameTimingHead = 0;           ///< next write slot
 
-        /// Table drag state that persists across frames (defs in gui_table_types.h).
-        ColumnDragState m_columnDrag{};
-        TreeDropState   m_treeDropState{};
-
-        // ---- ListView ID->index map (shared by every list view; cleared once per frame) ----
-        // Filled by ListItem when dragDrop is on; valid in end-of-frame handlers via FindListItemIndex().
-        std::unordered_map<tachyon::ID, int> m_listItemIndexByID;
-        /// A BackgroundTasks pill's popover: its window, and whether it's open.
-        /// A task's bar: the fill by its state, sliding while running with no value known.
-        /// A step's 16px glyph for `state`.
-
-
-        /// Transient construction state (defs in gui_tree_grid_types.h), valid only between
-        /// Begin*/End*. Handlers run later, so they must capture pointers, never read these.
-        TreeViewState m_treeState{};
-        GridViewState m_gridViewState;
-
-        /// GridView rename lookup, shared by every grid view; cleared before construction.
-        std::unordered_map<tachyon::ID, GridItemRenameInfo> m_gridItemRenameByID;
-
-
-        /// Transient state of the VirtualTable being emitted (def in gui_table_types.h).
-        std::optional<TableEmit> m_tableEmit;
-        /// Emit states of outer tables while a table is built inside a cell, innermost last.
-        std::vector<std::optional<TableEmit>> m_outerTableEmits;
-
-        int CurrentCellCol() const
-        {
-            const int c = m_tableEmit->currentCol;
-            assert(c < int(m_tableEmit->columnCount));
-            return c;
-        }
-
         TabBarState m_tabBarState;
         TabState    m_tabState;
 
-        /// Enables the panels reachable from layout.root; called by BeginDockingContainer each frame.
-        void EnableVisiblePanels(DockingLayout& layout);
 
-        /// Transient, valid only between BeginDockingContainer / EndDockingContainer
-        /// (def in gui_docking_types.h); handlers must capture pointers, not read this.
-        DockingConstructionState m_dockingState;
 
-        /// Docking layouts emitted this frame (cleared at frame start); used by
-        /// SyncDockingScrollOffsets and cross-dock drop hit-testing.
-        std::vector<DockingLayout*> m_dockingLayoutsThisFrame{};
-        /// Panels closed this frame, kept until the next one starts (ClosePanel).
-        std::vector<Panel> m_closedPanels;
         /// The controls with a command mode of their own (ClaimCommandMode), by their ID, and
         /// the frame each was last built in.
         struct CommandModeClaim { CommandMode mode; uint64_t frame; };
@@ -3004,51 +2344,23 @@ namespace tachyon
         /// Toolbar docks emitted this frame, walked by SyncToolbarDockRects (type in controls_toolbar_dock.h).
         std::vector<struct ToolbarDockState*> m_toolbarDocksThisFrame{};
 
-        /// After input dispatch: stores each selected panel's scroll offset so it survives a tab switch.
-        void SyncDockingScrollOffsets();
 
         /// Snapshots each toolbar dock side's screen rect for next frame's drag hit-testing.
         void SyncToolbarDockRects();
 
-        /// Uses last frame's tab-bar rects, so it works during construction.
-        tachyon::DockNode* FindDockLeafTabBarCachedAtScreenPos(tachyon::int2 screenPos);
 
-        std::vector<std::unique_ptr<FloatingDockWindow>> m_floatingDockWindows;
 
-        /// The floating windows of `documents` (all of them when null).
-        void EmitFloatingDockWindowsOf(const DocumentSet* documents);
 
-        /// Document sets built this frame (cleared at frame start): ActivateDocumentOf, and the
-        /// bars a dragged document drops on.
-        std::vector<DocumentSet*> m_documentSetsThisFrame{};
-        /// Shows the document of a set built this frame that owns `layout`; false when none does.
-        bool ActivateDocumentOf(const DockingLayout* layout);
         std::unordered_map<ID, StatusBarSeen> m_statusBars;
 
-        DocumentDrag m_documentDrag;   ///< the document tab being dragged, if any
-        std::vector<IntRect> m_documentBarRects;   ///< last frame's document bars, screen pixels
-        std::optional<DocumentMove> m_documentMove;   ///< a drop, done at the next frame's start
-        /// Moves or tears off the dropped document (m_documentMove); at frame start.
-        void ApplyDocumentMove();
-        /// After layout: each set's bar and tab rects, for next frame's drops.
-        void SyncDocumentRects();
-        /// The set whose bar is at `screenPos` (last frame's rects); null when none is.
-        DocumentSet* FindDocumentBarAt(tachyon::int2 screenPos);
 
         /// Debug asserts for Begin*/End* stacks left unbalanced at frame end. Also used by the headless tests.
         void RegisterFrameHooks();   // per-frame stage hooks; Initialize (and test harnesses) call it
         void RegisterFrameBalanceChecks();
-        /// API misuse (e.g. an End without its Begin): logged once, and the caller carries on.
-        static void ReportMisuse(const char* message);
         /// The bodies of the conditional Begin / End pairs (the public ones keep the open stacks).
         bool OpenMenu(ID menuID, const GUIContent& content, StyleRef buttonStyle, StyleRef menuStyle, StyleRef itemStyle, LayoutOverride&& constraints);
         void CloseMenu();
-        /// A tooltip's box: the plain one; a few lines; property help's, on the popup surface; an
-        /// error's, on the popup surface with an error border.
-        enum class TooltipBox : uint8_t { Plain, Lines, Help, Error };
         bool OpenTooltip(ID targetID, TooltipBox box = TooltipBox::Plain);
-        /// A node socket's tooltip: its pin's name, type and value, and a wired input's source.
-        void ShowPinTooltip(const NodeGraph& view, ID socketID, PropertyEndpoint pin, bool isOutput);
         /// Closes what OpenTooltip opened: the box and the window.
         void CloseTooltip();
         /// Text cut short, as last frame laid it out.
@@ -3074,18 +2386,13 @@ namespace tachyon
         /// FindCutShortText's walk of the target's elements, kept for its storage.
         mutable std::vector<ElementRef> m_cutShortWalk;
         /// GradientField(Gradient&)'s gradient as given and as edited, kept for their storage.
-        GradientF m_gradientFieldGiven, m_gradientFieldEdited;
+        SwatchStyles<>  m_swatchSlots;        ///< ClaimSwatchStyle's
+        std::vector<ID> m_replayedSwatches;   ///< ReplayedSwatches, this frame's
         bool OpenContextMenuWindow(ID targetID);
         bool OpenCached(ID id, StyleRef style, uint64_t signature, LayoutOverride&& constraints);
         static void ReportInvalidControlID(ID id);
-        /// Adds `id` to the Tab order, unless it's disabled.
-        void RegisterTabStop(ID id);
         /// SearchField, also giving the inner text field's ID.
         bool SearchField(ID id, std::string& value, const GUIContent& content, TextEditBehavior textEditBehavior, StyleRef style, LayoutOverride&& constraints, ID* outFieldID);
-        /// A box that draws the border of the field inside it (a field with a caption or a
-        /// unit): it takes the field's hover and focus, so its :hover / :focus rules show them.
-        void BeginFieldBox(ID id, StyleRef style, LayoutOverride&& constraints);
-        void EndFieldBox();
 
         /// Rebuilds the styles when a reload is pending or the main window's
         /// display scale changed. Runs before the managers begin their frame.
@@ -3149,13 +2456,10 @@ namespace tachyon
 
         /// Saved UI state: what the app named, and windows waiting for their saved rect.
         struct PersistedWindow   { std::string key; ID target; };
-        struct PersistedDock     { std::string key; DockingLayout* target; };
-        struct PersistedTable    { struct Target { TableState* state; std::span<VirtualTableColumn> columns; }; std::string key; Target target; };
         struct PersistedToolbars { std::string key; std::span<std::vector<ToolbarItem>, kToolbarSideCount> target; };
         struct PersistedValue    { using Target = std::variant<bool*, int*, float*, std::string*>; std::string key; Target target; };
-        struct PersistedDocuments { std::string key; std::function<std::vector<DocumentWindowRef>()> target; };
         struct PersistedShortcuts { std::string key; CommandManager* target; };
-        struct PersistedPresets   { std::string key; LayoutPresets* target; };
+        struct PersistedJson      { std::string section, key; std::function<JsonValue()> save; std::function<void(const JsonValue&)> restore; };
         struct RestoredWindow
         {
             IntRect    rect {};
@@ -3166,16 +2470,11 @@ namespace tachyon
             bool       rectDone    = false;
         };
         std::vector<PersistedWindow>   m_persistWindows;
-        std::vector<PersistedDock>     m_persistDocks;
-        std::vector<PersistedTable>    m_persistTables;
+        std::vector<PersistedJson>     m_persistJson ;
         std::vector<PersistedToolbars> m_persistToolbars;
         std::vector<PersistedValue>    m_persistValues;
-        std::vector<PersistedDocuments> m_persistDocuments;
         std::vector<PersistedShortcuts> m_persistShortcuts;
-        std::vector<PersistedPresets>   m_persistPresets;
         std::vector<std::string>        m_persistThemeVariables;   ///< PersistThemeVariables' keys
-        /// Read by RestoreUIState, until the app takes them (TakeSavedDocuments).
-        std::unordered_map<std::string, std::vector<SavedDocumentWindow>> m_savedDocuments;
         std::unordered_map<ID, RestoredWindow> m_restoredWindows;
         void ApplyRestoredWindow(ID windowID, LayoutOverride& constraints, ElementFlags& flags);
         /// Moves a restored rect onto the monitor it was saved on, or the same place on another.
@@ -3201,8 +2500,6 @@ namespace tachyon
         /// The theme loaded's, made when there are none.
         ThemeVariableOverrides& ThemeVariables();
         /// CurveEditor's channel tree and frame ruler, for views with paths and fps.
-        void CurveTree(CurveViewRef view);
-        void CurveRuler(CurveViewRef view);
         /// A theme's path as m_themeVariables keys it: backslashes as forward slashes, then
         /// lexically normal, so one theme written two ways is one key on every platform.
         static std::string ThemePathKey(std::string_view themePath);
@@ -3261,10 +2558,6 @@ namespace tachyon
         /// Invalidates the scopes under the cursor and, on key input, the focused one.
         /// Call after hit-testing, before dispatch.
         void        InvalidateCachedScopesForInput(ID overID);
-        /// The PropagatesDescendantState ancestors of `leafID`'s element, innermost first.
-        static std::vector<ID> CollectPropagatedAncestors(const ElementStorage& storage, ID leafID);
-        /// The same into `out`, reusing its room.
-        static void CollectPropagatedAncestors(const ElementStorage& storage, ID leafID, std::vector<ID>& out);
         /// Before construction: a tooltip or context menu on an element that takes its parts'
         /// states (PropagatesDescendantState) is for those parts too. Also notes the target's
         /// text cut short (FindCutShortText), with the pointer at `mousePos`.
@@ -3282,44 +2575,34 @@ namespace tachyon
         void        InvalidateCachedScopesAbove(ID id);
         /// As InvalidateCachedScopesAbove, from layout: this frame's capture would clear it, so
         /// it applies after the frame is drawn.
-        void        RebuildCachedScopesAbove(ID id) { m_cacheRebuildRequests.push_back(id); }
         std::vector<ID> m_cacheRebuildRequests;
 
-        /// Internal: called by the docking each frame.
-        void        NotePanelContentID(ID panelId, ID contentID) { m_panelContentIDs[panelId] = contentID; }
         /// At Cleanup: gives back the static IDs the application made for itself (its popup,
         /// tooltip, menu and picker windows, toasts) and closes its torn-off panel windows.
         void        ReleaseOwnIDs();
-        /// Destroys every panel of `layout`, as ClosePanel does each, leaving its tree.
-        void        ErasePanels(DockingLayout& layout);
         /// Sets the command mode from the claims (ClaimCommandMode) the focus is within, before
         /// the frame's input is handled; drops claims no longer built that the focus isn't in.
         void        ApplyClaimedCommandMode();
-        /// Hands the frame's input to the element handlers, then calls onChanged of the docked
-        /// panels the user acted in.
+        /// Hands the frame's input to the element handlers, then gives the OnInputDispatched
+        /// hooks the elements the user acted on.
         void        DispatchInput(ID overID);
         /// The elements the user acts on with this frame's input: under the pointer and the
         /// one holding it for a press, a release, a drag or the wheel; the focused one for keys
         /// and text. None for the pointer only moving.
         std::vector<ID> ActedOnIDs(ID overID) const;
-        /// Calls onChanged of each docked panel holding one of `actedOn`, once each.
-        void        ReportChangedPanels(std::vector<ID> actedOn);
 
-        /// Set by RenderNodeView around each renderBody; Start elsewhere.
-        TextAlign nodeRowTextAlign = TextAlign::Start;
+        int32_t m_fieldRowFill = 0;   ///< SetFieldRowFill
+        /// OnFrameStage, OnInputDispatched and OnBeforeStylesCleared's.
+        std::array<std::vector<std::function<void()>>, size_t(FrameStage::EndFrame) + 1> m_stageHooks;
+        std::vector<std::function<void(std::span<const ID>)>> m_inputDispatchedHooks;
+        std::vector<std::function<void()>> m_stylesClearedHooks;
+        /// Runs the stage's callbacks, then its OnFrameStage hooks.
+        void RunStage(FrameStage stage, FrameContext& ctx);
 
-        /// When > 0, a Field() in a node row grows to fill the body with this minimum width.
-        /// Set by RenderNodeView around each renderBody; 0 elsewhere.
-        int32_t nodeRowFieldMinWidth = 0;
-
-        bool BeginDockingFrame();
-        void EndDockingFrame();
 
         ID activeWindowID { ID::Invalid() };
         std::vector<bool> m_windowIdScopeStack;
 
-        /// The node view's breadcrumb, zoom controls and minimap, over its canvas.
-        void EmitNodeViewOverlays(NodeViewRef view, ID canvasID);
 
         /// Each window's title bar, from its last BeginTitleBar / EndTitleBar.
         struct TitleBarInfo { ID barID = ID::Invalid(); ID maximizeID = ID::Invalid(); std::vector<ID> captions; };
@@ -3370,134 +2653,8 @@ namespace tachyon
         /// Render: AddCustomDrawAfter owners waiting for the walk to pass their subtree.
         struct PendingAfterDraw { uint32_t endIdx; ElementRef owner; };
         std::vector<PendingAfterDraw> m_pendingAfterDraws;
-        /// A control in the open title bar whose own background is caption (e.g. a tab strip).
-        void TitleBarCaption(ID id) { m_titleBarCaptions.push_back(id); }
-        void DockFloatingWindow(FloatingDockWindow& fw);
 
-        /// Popup content for ColorField / GradientField.
-        void EmitColorPicker(tachyon::color4f& outColor, bool allowHDR);
-        /// The editor's body, on its working copy, which it writes to `outGradient`.
-        void EmitGradientEditor(tachyon::GradientF& outGradient);
-        /// GradientField on a GradientF; `gradient8` is the Gradient it stands for, which limits
-        /// the editor to its stops and colors (null for a GradientF field). `cancelled` when the
-        /// editor's Cancel put the gradient back this frame.
-        bool GradientFieldCore(ID id, tachyon::GradientF& value, const tachyon::Gradient* gradient8,
-                               bool& cancelled, StyleRef style, LayoutOverride&& constraints);
 
-        /// Column-boundary sizers for [colStart, colEnd), anchored to each header cell's right edge.
-        /// skipDragged leaves out the dragged column's sizer; EmitDraggedColumnOnTop emits it last.
-        void EmitColumnSizers(TableEmit& emit, int colStart, int colEnd,
-                              bool skipDragged = false);
-        /// 1px column dividers for headerless tables, which have no sizers.
-        void EmitColumnSeparators(TableEmit& emit, int colStart, int colEnd);
-        /// Full-height strips for columns with columnBackground: above the row backdrops, below the cells.
-        void EmitColumnBackgrounds(TableEmit& emit, int colStart, int colEnd);
-
-        /// followTail, run from the body section's post-layout hook (final viewport/content height).
-        void UpdateTableFollowTail(TableState& state, int32_t viewportH, int32_t contentH);
-        void ScrollTableSectionsToBottom(TableState& state);
-        /// 1px separator between adjacent frozen sections.
-        void EmitTableSectionSeparator();
-
-        /// Adds column c's reorder-drag X offset while a drag is live.
-        tachyon::LayoutOverride ApplyColumnDragOffsetX(tachyon::LayoutOverride lo,
-                                                   const TableEmit& emit, int c) const
-        {
-            if (emit.dragActive)
-                lo = std::move(lo).PositionX(tachyon::PositionConstraintAxis::Relative(emit.columns[c].internal.dragOffsetX));
-            return lo;
-        }
-        /// Mirrors Y across the left/mid/right bodies and X to the mid header; absent sections have invalid IDs.
-        void MirrorTableScroll(TableState* state);
-        /// `gridCol` is section-local. `sectionMin/Max` are the inclusive global columns
-        /// the reorder drag may move this header within.
-        void EmitTableHeaderCell(TableEmit& emit, tachyon::ID tableID, int c, int16_t gridCol,
-                                 bool isStretchTrack, int sectionMin, int sectionMax,
-                                 int effectiveSortCol, IconID sortIcon);
-        /// Header cells go into row 0 of the section's body grid, StickyY-pinned to the top.
-        void EmitTableHeaderSection(TableEmit& emit, tachyon::ID tableID,
-                                    int colStart, int colEnd, bool lastColIsStretch,
-                                    int effectiveSortCol, IconID sortIcon);
-        /// Stretch for Stretch columns and the middle section's last column; fitContent
-        /// forces Fixed (fit-content sections have no leftover space to absorb).
-        GridTrack ComputeSectionColumnTrack(const TableEmit& emit, int c, int colEnd,
-                                            bool isMiddle, bool fitContent = false) const;
-        /// Follow with the row loop and CloseTableBodySection. `sampleViewport` records the
-        /// viewport size for next frame (primary section only).
-        void OpenTableBodySection(TableEmit& emit, tachyon::ID sectionID, tachyon::StyleRef sectionStyle,
-                                  tachyon::LayoutOverride&& layout, bool sampleViewport);
-        /// Emits sizers and the section's H scrollbar (the rightmost section also gets the
-        /// shared V scrollbar). suppressHorzScrollbar is for fit-content sections.
-        void CloseTableBodySection(TableEmit& emit,
-                                   tachyon::ID sectionBodyID, bool emitVerticalScrollbar,
-                                   bool suppressHorzScrollbar = false);
-        /// Row loop for an open body section: spacers for off-screen rows, backdrop + cells for visible ones.
-        void EmitVirtualBodyRows(TableEmit& emit,
-                                 int colStart, int colEnd,
-                                 int totalRowCount, int32_t actualRowHeight,
-                                 int firstVisible, int lastVisible,
-                                 tachyon::ID rowsRangeID,
-                                 bool isLastSection);
-
-        /// Emits the dragged column (cells, header, sizer) last so it paints on top.
-        /// Only when emit.dragActive and draggedCol is in [colStart, colEnd).
-        void EmitDraggedColumnOnTop(TableEmit& emit, tachyon::ID tableID,
-                                    int colStart, int colEnd,
-                                    int firstVisible, int lastVisible,
-                                    tachyon::ID rowsRangeID,
-                                    bool lastColIsStretch,
-                                    int effectiveSortCol, IconID sortIcon);
-        /// Cell emitters for Cell() / TreeCell(), into the open body section.
-        void EmitDirectCellText(const VirtualTableColumn& column, TableEmit& emit,
-                                tachyon::ID cellID, tachyon::ElementState cellState, tachyon::ElementFlags cellFlags,
-                                tachyon::StyleRef cellStyleRef, tachyon::EventHandler cellHandler,
-                                tachyon::TextID textID,
-                                int colIdx, int colStart, int16_t gridRow);
-        void EmitDirectCellCustom(const VirtualTableColumn& column, TableEmit& emit,
-                                  tachyon::ID cellID, tachyon::ElementState cellState, tachyon::ElementFlags cellFlags,
-                                  tachyon::StyleRef cellStyleRef, tachyon::EventHandler cellHandler,
-                                  bool cellSelected,
-                                  std::function<void()> emit_fn,
-                                  int colIdx, int colStart, int16_t gridRow);
-        /// Returns the cell's element.
-        tachyon::ElementRef EmitDirectCellTree(const VirtualTableColumn& column, TableEmit& emit,
-                                tachyon::ID cellID, tachyon::ElementState cellState, tachyon::ElementFlags cellFlags,
-                                tachyon::StyleRef cellStyleRef, tachyon::EventHandler cellHandler,
-                                bool cellSelected,
-                                tachyon::TextID textID,
-                                int treeDepth, TreeOpenRef treeIsOpen, IconID treeIcon,
-                                uint32_t treeAncestorMask, bool treeIsLastSibling,
-                                std::string* treeRenameBuffer, bool treeRenameActive,
-                                tachyon::ID treeBodyID, bool reserveExpander,
-                                int colIdx, int colStart, int16_t gridRow);
-        /// One element spanning [colStart, colEnd) at gridRow.
-        void EmitDirectRowBackdrop(tachyon::ID rowID, int16_t gridRow,
-                                   int colStart, int colEnd,
-                                   tachyon::ElementState backdropState,
-                                   tachyon::ElementFlags backdropFlags,
-                                   tachyon::StyleRef rowStyle,
-                                   tachyon::EventHandler backdropHandler,
-                                   TableState* tableState,
-                                   bool isLastSection);
-        /// Invisible row of `height` pixels at gridRow.
-        void EmitDirectRowSpacer(int16_t gridRow,
-                                 int colStart, int colEnd, int32_t height);
-        /// Row-mode backdrop MouseDown handler, shared by all rows (the row comes from the event id):
-        /// selection, double-click toggle, rename start.
-        tachyon::EventHandler BuildRowBackdropHandler(TableState* state,
-                                                  tachyon::ID containerID);
-        /// Focus on click, scroll routing to the middle body, keyboard navigation.
-        tachyon::EventHandler BuildTableContainerHandler(TableState* state,
-                                                     tachyon::ID containerID);
-
-        /// Tree/list item construction helpers (OnGUI only, not from handlers).
-        bool IsTreeItemSelected(tachyon::ID id, int itemIndex) const;
-        tachyon::TextID TreeItemRegisterText(tachyon::ID id, std::string_view text, IconID icon, StyleRef style, tachyon::ElementState state);
-        void TreeItemRowCustomDraw(const tachyon::ElementRef& rowRef, bool hasArrow, tachyon::ID rowID);
-        tachyon::EventHandler MakeTreeRowDragDropHandler(tachyon::ID rowID, bool rowHasChildren, ItemDragDropConfig* dd, bool* isOpen = nullptr);
-        bool TreeItemRenameCheck(tachyon::ID bodyID, std::string* renameBuffer, StyleRef textStyle);
-
-        struct TreeClickState { tachyon::ID lastClickID = tachyon::ID::Invalid(); int64_t lastClickTimeNanos = 0; };
 
     };
 

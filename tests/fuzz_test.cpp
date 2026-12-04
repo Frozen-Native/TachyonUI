@@ -9,9 +9,11 @@
 #include "misuse_reports.h"
 #include "skribidi_test_fixture.h"
 
-#include <gui_controls/gui_dock_node.h>
+#include <gui_docking/gui_dock_node.h>
 #include <gui_core/input/gui_undo_history.h>
 #include <gui_core/style/gui_style_sheet.h>
+#include <gui_color/gui_color.h>
+#include <gui_docking/gui_docking.h>
 
 #include <filesystem>
 #include <fstream>
@@ -143,7 +145,7 @@ namespace
     };
 
     // A tree that parsed must be one the dock code can use.
-    void ExpectASaneTree(const DockNode* node, int depth = 0)
+    void ExpectASaneTree(const docking::DockNode* node, int depth = 0)
     {
         ASSERT_NE(node, nullptr);
         ASSERT_LE(depth, 64);
@@ -170,13 +172,13 @@ namespace
     TEST(FuzzTest, DockLayoutParserTakesAnything)
     {
         Panels panels;
-        const auto whole = ParseDockTree(kLayout, panels.idOf());
+        const auto whole = docking::ParseDockTree(kLayout, panels.idOf());
         ASSERT_NE(whole, nullptr) << "test setup: the sample parses";
         ExpectASaneTree(whole.get());
 
         // Every truncation.
         for (size_t n = 0; n < kLayout.size(); n++)
-            if (const auto tree = ParseDockTree(std::string_view(kLayout).substr(0, n), panels.idOf()))
+            if (const auto tree = docking::ParseDockTree(std::string_view(kLayout).substr(0, n), panels.idOf()))
                 ExpectASaneTree(tree.get());
 
         // Every byte replaced by something that matters to JSON.
@@ -186,7 +188,7 @@ namespace
             {
                 std::string text = kLayout;
                 text[at] = c;
-                if (const auto tree = ParseDockTree(text, panels.idOf()))
+                if (const auto tree = docking::ParseDockTree(text, panels.idOf()))
                     ExpectASaneTree(tree.get());
             }
     }
@@ -211,7 +213,7 @@ namespace
             "",
         };
         for (const std::string& text : cases)
-            if (const auto tree = ParseDockTree(text, panels.idOf()))
+            if (const auto tree = docking::ParseDockTree(text, panels.idOf()))
                 ExpectASaneTree(tree.get());
     }
 
@@ -327,6 +329,7 @@ namespace
     TEST(FuzzTest, BadGradientsAndColors)
     {
         HeadlessGUIApp app;
+        color::Context colorContext;
         ASSERT_TRUE(app.Initialize());
         Gradient tooMany = Gradient::Solid(color4b{ 255, 0, 0, 255 });
         tooMany.stopCount = 200;              // past the stop array
@@ -341,9 +344,9 @@ namespace
         auto draw = [&] {
             app.BeginRootWindow();
             for (Gradient* g : gradients)
-                app.GradientField(*g);
-            app.ColorField(nanColor, true);
-            app.ColorField(byteColor);
+                color::GradientField(app, colorContext, *g);
+            color::ColorField(app, colorContext, nanColor, true);
+            color::ColorField(app, colorContext, byteColor);
             app.EndRootWindow();
         };
         MisuseReports reports;

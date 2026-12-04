@@ -71,8 +71,8 @@ if (editorOpen)
             askingToClose = true;
         if (askingToClose)
         {
-            static constexpr MessageButton kButtons[] = { { .label = "Cancel" }, { .label = "Close" } };
-            const int choice = MessageDialog(*this, MessageDialogDesc{ .title = "Close the editor?", .buttons = kButtons });
+            static constexpr dialogs::MessageButton kButtons[] = { { .label = "Cancel" }, { .label = "Close" } };
+            const int choice = dialogs::MessageDialog(*this, dialogContext, dialogs::MessageDialogDesc{ .title = "Close the editor?", .buttons = kButtons });
             if (choice == 1) editorOpen = false;
             if (choice >= 0) askingToClose = false;
         }
@@ -114,7 +114,7 @@ auto ghost = [this](int index, int2 screenPos)
     already shows where it goes.
 
 ```cpp
-const int2 size{ theme.treeTableIconSize, theme.treeTableIconSize };
+const int2 size{ views::GetStyles(*this, viewsContext).treeTableIconSize, views::GetStyles(*this, viewsContext).treeTableIconSize };
 if (BeginCursorGhostWindow(ghostWindowID, screenPos, size))
     AddGhostIcon(rowIcon, size);
 EndGhostWindow();
@@ -254,7 +254,7 @@ saves the work of building the content every frame.
 bool BeginCached(ID id, StyleRef style, uint64_t signature = 0, LayoutOverride&& constraints = {});
 void EndCached();
 void Invalidate(ID id);          // safe from event handlers
-void InvalidatePanel(ID panelId);
+void InvalidatePanel(GUIApplication& app, Context& context, ID panelId);   // docking::
 void SetDrawCacheEnabled(bool enabled);
 ```
 
@@ -262,7 +262,7 @@ void SetDrawCacheEnabled(bool enabled);
   [When an ID has to be stable](../overview/ids.md#when-an-id-has-to-be-stable).
 - The default CSS class is `collection`.
 - Docked panels are already cached (see [Docking](tabs-docking-toolbars.md#docking)).
-  `InvalidatePanel` rebuilds one.
+  `docking::InvalidatePanel` rebuilds one.
 - The output stays on the GPU. Drawing it again uploads nothing, even if it moved.
 - Output not drawn for 240 frames is dropped, and rebuilt when it's next shown.
 
@@ -370,7 +370,7 @@ Segmented(align, kAlignments);   // member: int align
 
 ```cpp
 static constexpr std::string_view kModes[] = { "Row", "Cell" };
-Segmented(tableState.selectionMode, kModes);   // a TableSelectionMode
+Segmented(tableState.selectionMode, kModes);   // a views::TableSelectionMode
 ```
 
 It is drawn as a button group: `button-group`, with `group-button` for each segment.

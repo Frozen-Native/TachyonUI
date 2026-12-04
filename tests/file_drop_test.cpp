@@ -6,6 +6,8 @@
 #include "headless_gui_app.h"
 
 #include <gui_core/input/gui_input_manager.h>
+#include <gui_color/gui_color.h>
+#include <gui_views/gui_views.h>
 
 #include <optional>
 #include <string>
@@ -179,6 +181,8 @@ namespace tachyon
             }
 
             HeadlessGUIApp app;
+            views::Context viewsContext;
+            color::Context colorContext;
             ID takerID, childID, otherID, disabledID, cornerID;
             bool takesOther = false;
             std::vector<ID> seen;
@@ -296,22 +300,23 @@ namespace tachyon
         TEST(FileDrop, AGridOrTreeInAPaneLetsItTakeTheDrop)
         {
             HeadlessGUIApp app;
+            views::Context viewsContext;
             ASSERT_TRUE(app.Initialize());
             const ID paneID = app.idManager.CreateStaticID(), gridID = app.idManager.CreateStaticID(),
                      treeID = app.idManager.CreateStaticID();
             std::vector<std::string> taken;
             std::vector<FileDrop> appDrops;
             app.SetFileDropHandler([&](const FileDrop& drop) { appDrops.push_back(drop); });
-            GridViewVirtualState vstate;
+            views::GridViewVirtualState vstate;
             MultiSelectState multi;
             std::vector<ID> itemIDs(3);
-            std::vector<TreeViewRow> rows(2);
+            std::vector<views::TreeViewRow> rows(2);
             rows[0].name = "Root";
             rows[1].name = "Child"; rows[1].depth = 1;
-            GUIApplication::RebuildTreeViewIndex(rows);
+            views::RebuildTreeViewIndex(rows);
             std::vector<int> visibleIdx;
-            TableState treeState;
-            treeState.openRows.insert(TreeViewRowKey(rows[0], 0));
+            views::TableState treeState;
+            treeState.openRows.insert(views::TreeViewRowKey(rows[0], 0));
             auto frame = [&] {
                 app.Frame([&] {
                     app.BeginRootWindow();
@@ -324,11 +329,11 @@ namespace tachyon
                     };
                     app.RegisterElement(std::move(pane), LayoutOverride{}.Size(600, 500));
                     VERIFY(app.elementStorage.BeginChildren());
-                    app.VirtualTreeView(treeID, rows, visibleIdx, treeState, StyleRef{}, LayoutOverride{}.Size(200, 100));
-                    app.VirtualGridView(gridID, vstate, 3, int2{ 100, 50 },
+                    views::VirtualTreeView(app, viewsContext, treeID, rows, visibleIdx, treeState, StyleRef{}, LayoutOverride{}.Size(200, 100));
+                    views::VirtualGridView(app, viewsContext, gridID, vstate, 3, int2{ 100, 50 },
                                         [&](int i, ID itemID) {
                                             itemIDs[size_t(i)] = itemID;
-                                            app.GridViewItem(itemID, "item", ElementState::None, nullptr, StyleRef{}, LayoutOverride{}.Size(100, 50));
+                                            views::GridViewItem(app, viewsContext, itemID, "item", ElementState::None, nullptr, StyleRef{}, LayoutOverride{}.Size(100, 50));
                                         },
                                         nullptr, &multi, nullptr, {}, {}, LayoutOverride{}.Size(400, 300));
                     VERIFY(app.elementStorage.EndChildren());
@@ -452,6 +457,8 @@ namespace tachyon
         TEST(FileDrop, NoControlTakesADropOfItsOwn)
         {
             HeadlessGUIApp app;
+            views::Context viewsContext;
+            color::Context colorContext;
             ASSERT_TRUE(app.Initialize());
             std::vector<FileDrop> drops;
             app.SetFileDropHandler([&](const FileDrop& drop) { drops.push_back(drop); });
@@ -463,10 +470,10 @@ namespace tachyon
             color4f color { 1.0f, 0.5f, 0.0f, 1.0f };
             Gradient gradient;
             std::vector<std::string> list { "one", "two" }, crumbs { "Graphs", "Terrain" };
-            TableState tableState;
-            std::vector<VirtualTableColumn> tableColumns;
+            views::TableState tableState;
+            std::vector<views::VirtualTableColumn> tableColumns;
             tableColumns.push_back({ .column = { .header = "Name", .initialWidth = 120, .minWidth = 60, .maxWidth = 300 },
-                                     .generateCell = [&app](int r) { app.Cell(r == 0 ? "First" : "Second"); } });
+                                     .generateCell = [&app, &viewsContext](int r) { views::Cell(app, viewsContext, r == 0 ? "First" : "Second"); } });
             std::vector<ID> ids;
             for (int i = 0; i < 20; ++i)
                 ids.push_back(app.idManager.CreateStaticID());
@@ -483,8 +490,8 @@ namespace tachyon
                     app.SliderField(ids[n++], volume, 0.0f, 100.0f, "Volume");
                     app.SliderField(ids[n++], count, 0, 10, "Count");
                     app.Slider(ids[n++], level, 0, 10);
-                    app.ColorField(ids[n++], color);
-                    app.GradientField(ids[n++], gradient);
+                    color::ColorField(app, colorContext, ids[n++], color);
+                    color::GradientField(app, colorContext, ids[n++], gradient);
                     app.Field(ids[n++], list);
                     app.BeginToolbar();
                     app.Button(ids[n++], "Tool", [] {});
@@ -494,14 +501,14 @@ namespace tachyon
                     app.EndToolbar();
                     app.Breadcrumb(ids[n++], crumbs, [](int) {});
                     app.TypedField(ids[n++], typed);
-                    if (app.BeginListView(ids[n++], &listSelection, 2))
+                    if (views::BeginListView(app, viewsContext, ids[n++], &listSelection, 2))
                     {
-                        app.ListItem("First");
-                        app.ListItem("Second");
+                        views::ListItem(app, viewsContext, "First");
+                        views::ListItem(app, viewsContext, "Second");
                     }
-                    app.EndListView();
-                    app.VirtualTable(ids[n++], tableState, std::span<VirtualTableColumn>(tableColumns), 2, 0,
-                                     app.theme.tableStyleRef, LayoutOverride{}.Size(200, 80));
+                    views::EndListView(app, viewsContext);
+                    views::VirtualTable(app, viewsContext, ids[n++], tableState, std::span<views::VirtualTableColumn>(tableColumns), 2, 0,
+                                     views::GetStyles(app, viewsContext).tableStyleRef, LayoutOverride{}.Size(200, 80));
                     app.Dropdown(ids[n++], quality, { "Low", "High" });
                     app.EndRootWindow();
                 });

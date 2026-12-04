@@ -9,6 +9,8 @@
 #include <gui_core/gui_id_manager.h>
 #include <gui_core/state/gui_state_manager.h>
 #include <gui_controls/gui_tooltip_manager.h>
+#include <gui_color/gui_color.h>
+#include <gui_views/gui_views.h>
 
 #include <functional>
 #include <optional>
@@ -25,6 +27,8 @@ namespace tachyon
         {
         protected:
             HeadlessGUIApp app;
+            views::Context viewsContext;
+            color::Context colorContext;
             void SetUp()    override { ASSERT_TRUE(app.Initialize()); }
             void TearDown() override { app.Cleanup(); }
         };
@@ -615,7 +619,7 @@ namespace tachyon
             color4f color{ 0.2f, 0.4f, 0.6f, 1.0f };
             auto draw = [&] {
                 app.BeginRootWindow();
-                app.ColorField(fieldID, color);
+                color::ColorField(app, colorContext, fieldID, color);
                 app.SetTooltip("Help text");
                 app.EndRootWindow();
             };
@@ -678,7 +682,7 @@ namespace tachyon
             color4f color{ 0.2f, 0.4f, 0.6f, 1.0f };
             auto draw = [&] {
                 app.BeginRootWindow();
-                app.ColorField(fieldID, color);
+                color::ColorField(app, colorContext, fieldID, color);
                 if (app.BeginContextMenu())
                     app.MenuItem("Reset", [] {});
                 app.EndContextMenu();
@@ -872,15 +876,15 @@ namespace tachyon
                 app.BeginHorizontal(app.idManager.AllocateDynamicID("indent"), app.theme.emptyHorzStyleRef, LayoutOverride{}.Width(Pixels{ 300 }));
                 app.EndHorizontal();
                 gridID = app.idManager.AllocateDynamicID("grid");
-                app.BeginGridView(gridID);
+                views::BeginGridView(app, viewsContext, gridID);
                 cut = app.idManager.AllocateDynamicID("item");
                 // An icon drawn larger than it is, and a gap under it, as the showcase's files.
                 Style item = app.styleManager.ToPixels(app.theme.gridViewItemBaseStyle);
                 item.iconSize    = 34;
                 item.iconTextGap = 6;
-                app.GridViewItem(cut, GUIContent{ icon, kLongName }, ElementState::None, nullptr,
+                views::GridViewItem(app, viewsContext, cut, GUIContent{ icon, kLongName }, ElementState::None, nullptr,
                                  app.styleManager.Register(item, StyleUnits::Pixels), LayoutOverride{}.Size(80, 86));
-                app.EndGridView();
+                views::EndGridView(app, viewsContext);
                 app.EndHorizontal();
                 at = itemID = cut;
             });

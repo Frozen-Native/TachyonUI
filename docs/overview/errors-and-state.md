@@ -41,14 +41,22 @@ once what to keep:
 
 ```cpp
 PersistWindow("main", mainWindowID);         // position, size, mode and monitor
-PersistDocking("dock", dockingLayout);       // panels by type, else title
-PersistTable("assets", tableState, columns); // column widths and order
+docking::PersistDocking(*this, dockingContext, "dock", dockingLayout);   // panels by type, else title
 PersistValue("zoom", zoom);                  // an app setting (bool, int, float, string)
+views::PersistTable(*this, "assets", tableState, columns); // column widths and order
 ```
 
 There is also:
 
 - `PersistToolbars`
+- `PersistJson`, for a library's own state: what its `save` function gives is kept under a
+  section and a key, and `RestoreUIState` gives it back to its `restore` function.
+  - `views::PersistTable` is built on it, in the `"tables"` section:
+
+  ```cpp
+  PersistJson("tables", "assets", save, restore);   // save: JsonValue(), restore: void(const JsonValue&)
+  ```
+
 - `PersistThemeVariables`, for the changes made to each palette with `SetThemeVariable`:
 
   ```cpp
@@ -62,13 +70,13 @@ There is also:
   PersistShortcuts("shortcuts", commandManager);
   ```
 
-- `PersistDocuments`, for each main window's documents (see Documents in
+- `docking::PersistDocuments`, for each main window's documents (see Documents in
   [Tabs, docking and toolbars](../controls/tabs-docking-toolbars.md))
-- `PersistLayoutPresets`, for the layout presets the user saved and the file types' presets
+- `docking::PersistLayoutPresets`, for the layout presets the user saved and the file types' presets
   (see Layout presets in [Tabs, docking and toolbars](../controls/tabs-docking-toolbars.md)):
 
   ```cpp
-  PersistLayoutPresets("layouts", presets);
+  docking::PersistLayoutPresets(*this, "layouts", presets);
   ```
 
 ### A panel's own view
@@ -78,25 +86,25 @@ A panel can keep its own view with its layout: a pan and zoom, a camera, the pag
 - Give the panel `saveState` and `restoreState`.
   - `saveState` returns the view as text; an empty string keeps nothing.
   - `restoreState` gets that text back when the layout comes back.
-- It's saved with the layout of a `PersistDocking` layout or a `PersistDocuments` document.
+- It's saved with the layout of a `docking::PersistDocking` layout or a `docking::PersistDocuments` document.
 - It comes back to the panel of the same key (its type, else its title):
-  - in `RestoreUIState`, for a `PersistDocking` layout;
-  - in `RestoreDocumentLayout`, for a document.
+  - in `RestoreUIState`, for a `docking::PersistDocking` layout;
+  - in `docking::RestoreDocumentLayout`, for a document.
 - Several panels of one kind each keep their own: they're matched in the order they're in
   in the dock tree.
   - For example, of two Viewports side by side, the left one gets the left one's camera
     back.
-- `gui_view_state.h` has `SaveViewState` and `RestoreViewState` for the library's views:
-  - a node view's pan and zoom (`NodeViewState`);
-  - the part of a timeline in view (`TimelineViewState`);
-  - the part of a curve plot in view (`CurveViewState`);
-  - a viewport's camera (`ViewportCamera`);
-  - the settings page open (`SettingsPanelState`), by its name.
+- Each library has `SaveViewState` and `RestoreViewState` for its own views:
+  - a node view's pan and zoom (`nodes::NodeViewState`, in `<gui_nodes/gui_nodes.h>`);
+  - the part of a curve plot in view (`curves::CurveViewState`, in `<gui_curves/gui_curves.h>`);
+  - the settings page open (`views::SettingsPanelState`, in `<gui_views/gui_views.h>`), by its name;
+  - and in the examples, the part of a timeline in view (`app_controls::TimelineViewState`) and
+    a viewport's camera (`app_controls::ViewportCamera`), in `<app_controls/gui_app_controls.h>`.
 
 ```cpp
-const ID graphPanel = CreatePanel(layout.panels, "Graph", IconID::Invalid, [this] { GraphPanel(); });
-layout.panels[graphPanel].saveState    = [this] { return SaveViewState(graph); };
-layout.panels[graphPanel].restoreState = [this](std::string_view state) { RestoreViewState(graph, state); };
+const ID graphPanel = docking::CreatePanel(*this, dockingContext, layout.panels, "Graph", IconID::Invalid, [this] { GraphPanel(); });
+layout.panels[graphPanel].saveState    = [this] { return nodes::SaveViewState(graph); };
+layout.panels[graphPanel].restoreState = [this](std::string_view state) { nodes::RestoreViewState(graph, state); };
 ```
 
 Set up a view's defaults before its state is restored, not the first time it's drawn, or

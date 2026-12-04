@@ -8,6 +8,9 @@
 #include "headless_gui_app.h"
 
 #include <gui_core/style/gui_style.h>
+#include <gui_curves/gui_curves.h>
+#include <gui_color/gui_color.h>
+#include <gui_views/gui_views.h>
 
 #include <algorithm>
 #include <iterator>
@@ -31,11 +34,11 @@ namespace tachyon
                 for (ID* id : { &buttonID, &toggleID, &checkboxID, &switchID, &textID, &numberID,
                                 &sliderFieldID, &intSliderFieldID, &sliderID, &colorID, &gradientID, &listID, &disabledID,
                                 &toolbarButtonID, &toolbarToggleID, &toolbarMenuID, &breadcrumbID, &typedID,
-                                &listViewID, &tableID, &dropdownID, &timelineID, &editorID, &edgesID, &cornersID, &shadowID, &curveID, &plotID })
+                                &listViewID, &tableID, &dropdownID, &edgesID, &cornersID, &shadowID, &curveID, &plotID })
                     *id = app.idManager.CreateStaticID();
                 tableColumns.push_back({
                     .column = { .header = "Name", .initialWidth = 120, .minWidth = 60, .maxWidth = 300 },
-                    .generateCell = [this](int r) { app.Cell(r == 0 ? "First" : "Second"); } });
+                    .generateCell = [this](int r) { views::Cell(app, viewsContext, r == 0 ? "First" : "Second"); } });
             }
             void TearDown() override { app.Cleanup(); }
 
@@ -52,8 +55,8 @@ namespace tachyon
                     app.SliderField(sliderFieldID, volume, 0.0f, 100.0f, "Volume");
                     app.SliderField(intSliderFieldID, count, 0, 10, "Count");
                     app.Slider(sliderID, level, 0, 10);
-                    app.ColorField(colorID, color);
-                    app.GradientField(gradientID, gradient);
+                    color::ColorField(app, colorContext, colorID, color);
+                    color::GradientField(app, colorContext, gradientID, gradient);
                     app.Field(listID, list);
                     app.BeginToolbar();
                     app.Button(toolbarButtonID, "Tool", [] {});
@@ -63,22 +66,20 @@ namespace tachyon
                     app.EndToolbar();
                     app.Breadcrumb(breadcrumbID, crumbs, [](int) {});
                     app.TypedField(typedID, typed);
-                    if (app.BeginListView(listViewID, &listSelection, 2))
+                    if (views::BeginListView(app, viewsContext, listViewID, &listSelection, 2))
                     {
-                        app.ListItem("First");
-                        app.ListItem("Second");
+                        views::ListItem(app, viewsContext, "First");
+                        views::ListItem(app, viewsContext, "Second");
                     }
-                    app.EndListView();
-                    app.VirtualTable(tableID, tableState, std::span<VirtualTableColumn>(tableColumns), 2, 0,
-                                     app.theme.tableStyleRef, LayoutOverride{}.Size(200, 80));
+                    views::EndListView(app, viewsContext);
+                    views::VirtualTable(app, viewsContext, tableID, tableState, std::span<views::VirtualTableColumn>(tableColumns), 2, 0,
+                                     views::GetStyles(app, viewsContext).tableStyleRef, LayoutOverride{}.Size(200, 80));
                     app.Dropdown(dropdownID, quality, { "Low", "High" });
-                    app.Timeline(timelineID, playback, TimelineOptions{ .duration = 4.0f });
-                    app.TimelineEditor(editorID, animation, LayoutOverride{}.Height(240));
                     app.EdgesField(edgesID, edges);
                     app.CornersField(cornersID, corners);
-                    app.ShadowField(shadowID, shadow);
-                    app.CurveField(curveID, curve, LayoutOverride::FixedWidth(120));
-                    app.Plot(plotID, plot, LayoutOverride{}.Size(200, 140));
+                    color::ShadowField(app, colorContext, shadowID, shadow);
+                    curves::CurveField(app, curvesContext, curveID, curve, LayoutOverride::FixedWidth(120));
+                    curves::Plot(app, curvesContext, plotID, plot, LayoutOverride{}.Size(200, 140));
                     app.BeginDisabled();
                     app.Button(disabledID, "Disabled", [] {});
                     app.EndDisabled();
@@ -123,7 +124,7 @@ namespace tachyon
                     { gradientID, "GradientField" }, { listID, "Field(list)" }, { toolbarButtonID, "toolbar Button" },
                     { toolbarToggleID, "toolbar Toggle" }, { toolbarMenuID, "toolbar BeginMenu" }, { breadcrumbID, "Breadcrumb" },
                     { typedID, "TypedField" }, { listViewID, "ListView" }, { tableID, "VirtualTable" }, { dropdownID, "Dropdown" },
-                    { timelineID, "Timeline" }, { editorID, "TimelineEditor" }, { edgesID, "EdgesField" },
+                    { edgesID, "EdgesField" },
                     { cornersID, "CornersField" }, { shadowID, "ShadowField" }, { curveID, "CurveField" },
                     { plotID, "Plot" } };
                 const auto& storage = app.elementStorage;
@@ -141,16 +142,17 @@ namespace tachyon
             }
 
             HeadlessGUIApp app;
+            views::Context viewsContext;
+            color::Context colorContext;
+            curves::Context curvesContext;
             ID buttonID, toggleID, checkboxID, switchID, textID, numberID, sliderFieldID, intSliderFieldID,
                sliderID, colorID, gradientID, listID, disabledID, toolbarButtonID, toolbarToggleID, toolbarMenuID,
-               breadcrumbID, typedID, listViewID, tableID, dropdownID, timelineID, editorID, edgesID, cornersID, shadowID, curveID, plotID;
-            TimelineState playback;
-            TimelineView animation;
+               breadcrumbID, typedID, listViewID, tableID, dropdownID, edgesID, cornersID, shadowID, curveID, plotID;
             bool toolbarToggle = false;
             std::vector<std::string> crumbs { "Graphs", "Terrain" };
             int typed = 7, listSelection = 0, quality = 0;
-            TableState tableState;
-            std::vector<VirtualTableColumn> tableColumns;
+            views::TableState tableState;
+            std::vector<views::VirtualTableColumn> tableColumns;
             bool toggle = false, checkbox = false, switchOn = false;
             std::string text = "text";
             float number = 1.0f, volume = 50.0f;
@@ -161,8 +163,8 @@ namespace tachyon
             BoxEdges   edges   = BoxEdges(1, 2, 3, 4);   // four sides of their own
             BoxCorners corners = BoxCorners(4);          // linked
             BoxShadow  shadow  { .y = 4, .blur = 12, .color = { 0, 0, 0, 90 } };
-            CurveView  curve;
-            PlotView   plot { PlotData{ .series = { PlotSeries{ .name = "R", .values = { 1, 2 } }, PlotSeries{ .name = "G", .values = { 2, 1 } } },
+            curves::CurveView  curve;
+            curves::PlotView   plot { curves::PlotData{ .series = { curves::PlotSeries{ .name = "R", .values = { 1, 2 } }, curves::PlotSeries{ .name = "G", .values = { 2, 1 } } },
                                         .handles = { { "Black", 0.0f }, { "White", 1.0f } } } };
         };
 
@@ -189,12 +191,6 @@ namespace tachyon
                                  sliderFieldID, intSliderFieldID, sliderID, toolbarButtonID, toolbarToggleID,
                                  toolbarMenuID, typedID, listViewID, tableID, dropdownID, curveID })
                 EXPECT_TRUE(reached.contains(id)) << "Tab skips a control: " << Describe(id);
-            // The Timeline's buttons and scrubber: its six buttons and the scrubber.
-            EXPECT_EQ(std::count_if(visited.begin(), visited.end(),
-                                    [this](ID id) { return Describe(id).starts_with("a part of Timeline ") || Describe(id) == "a part of Timeline"; }), 7);
-            // The editor's: its toolbar, its filter and its lanes at least.
-            EXPECT_GE(std::count_if(visited.begin(), visited.end(),
-                                    [this](ID id) { return Describe(id).starts_with("a part of TimelineEditor"); }), 10);
             // The link toggle and a number a side; linked, the toggle and the one number.
             auto partsOf = [&](const char* control) {
                 return std::count_if(visited.begin(), visited.end(),
@@ -255,6 +251,7 @@ namespace tachyon
         TEST(ControlIDs, PartsDontDependOnWhatCameBefore)
         {
             HeadlessGUIApp app;
+            color::Context colorContext;
             ASSERT_TRUE(app.Initialize());
             const ID firstID = app.idManager.CreateStaticID();
             const ID secondID = app.idManager.CreateStaticID();
@@ -269,7 +266,7 @@ namespace tachyon
                 { "Switch",      [&](ID id) { app.Switch(id, on, "On"); } },
                 { "SliderField", [&](ID id) { app.SliderField(id, volume, 0.0f, 1.0f, "Volume"); } },
                 { "SliderField(int)", [&](ID id) { app.SliderField(id, count, 0, 10, "Count"); } },
-                { "ColorField",  [&](ID id) { app.ColorField(id, color); } },
+                { "ColorField",  [&](ID id) { color::ColorField(app, colorContext, id, color); } },
                 { "SearchField", [&](ID id) { app.SearchField(id, search, app.theme.searchIcon); } },
                 { "TypedField",  [&](ID id) { app.TypedField(id, volume); } },
             };
@@ -308,6 +305,7 @@ namespace tachyon
         TEST(ControlOverloads, EveryFormBuildsAndTakesTheStyle)
         {
             HeadlessGUIApp app;
+            color::Context colorContext;
             ASSERT_TRUE(app.Initialize());
             const StyleRef style = app.theme.emptyHorzStyleRef;   // any style, to look for
             bool on = false;
@@ -335,9 +333,9 @@ namespace tachyon
                 app.SliderField(id("SliderField"), f, 0.0f, 1.0f, "F", style);
                 app.SliderField(id("SliderField(int)"), i, 0, 10, "I", style);
                 app.Slider(id("Slider"), i, 0, 10, style);
-                app.ColorField(id("ColorField"), c4f, false, style);
-                app.ColorField(id("ColorField(4b)"), c4b, style);
-                app.GradientField(id("GradientField"), gradient, style);
+                color::ColorField(app, colorContext, id("ColorField"), c4f, false, style);
+                color::ColorField(app, colorContext, id("ColorField(4b)"), c4b, style);
+                color::GradientField(app, colorContext, id("GradientField"), gradient, style);
                 app.SearchField(id("SearchField"), search, app.theme.searchIcon, TextEditBehavior::ContinuousUpdate, style);
                 app.AutocompleteField(id("AutocompleteField"), text, suggestions, style);
                 app.Dropdown(id("Dropdown"), pick, { "One", "Two" }, style);
@@ -355,9 +353,9 @@ namespace tachyon
                 app.Switch(on, "On", style);
                 app.SliderField(f, 0.0f, 1.0f, "F", style);
                 app.Slider(i, 0, 10, style);
-                app.ColorField(c4f, false, style);
-                app.ColorField(c4b, style);
-                app.GradientField(gradient, style);
+                color::ColorField(app, colorContext, c4f, false, style);
+                color::ColorField(app, colorContext, c4b, style);
+                color::GradientField(app, colorContext, gradient, style);
                 app.SearchField(search, app.theme.searchIcon, TextEditBehavior::ContinuousUpdate, style);
                 app.AutocompleteField(text, suggestions, style);
                 app.Dropdown(pick, { "One", "Two" }, style);

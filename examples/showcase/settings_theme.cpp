@@ -1,5 +1,6 @@
 #include "application.h"
 #include <gui_dialogs/gui_dialogs.h>
+#include <gui_color/gui_color.h>
 
 // The Appearance page's theme: Dark or Light, and below it the theme's colors and sizes by
 // category, as their @property rules describe them. A change is the theme's own: Dark keeps
@@ -99,14 +100,14 @@ namespace tachyon
 
         if (editor.confirmReset && changed)
         {
-            static constexpr MessageButton kButtons[] = {
-                { .label = "Reset", .kind = MessageButtonKind::Danger },
+            static constexpr dialogs::MessageButton kButtons[] = {
+                { .label = "Reset", .kind = dialogs::MessageButtonKind::Danger },
                 { .label = "Cancel" },
             };
             const std::string title   = std::format("Reset {} theme?", themeName);
             const std::string message = std::format("The colors and sizes you changed go back to the {} theme's own.", themeName);
-            const int choice = MessageDialog(*this, editor.resetDialogID, MessageDialogDesc{
-                .icon = MessageIcon::Question, .title = title, .message = message, .buttons = kButtons,
+            const int choice = dialogs::MessageDialog(*this, dialogContext, editor.resetDialogID, dialogs::MessageDialogDesc{
+                .icon = dialogs::MessageIcon::Question, .title = title, .message = message, .buttons = kButtons,
                 .defaultButton = 1, .cancelButton = 1 });
             if (choice == 0)
                 ClearThemeVariables();
@@ -197,7 +198,7 @@ namespace tachyon
         else if (info.type == CustomPropertyType::Color && value->hasColor)
         {
             color4b color = value->color;
-            if (ColorField(idManager.AllocateDynamicID("settingsThemeColor"), color, LayoutOverride(fill)))
+            if (color::ColorField(*this, colorContext, idManager.AllocateDynamicID("settingsThemeColor"), color, LayoutOverride(fill)))
                 set(Hex(color));
         }
         else if (info.type == CustomPropertyType::Number && value->hasNumber)
@@ -233,7 +234,7 @@ namespace tachyon
             BoxShadow shadow = value->shadows[0];
             if (shadow.IsNone())
                 shadow.color = color4b{ 0, 0, 0, 0 };
-            if (ShadowField(idManager.AllocateDynamicID("settingsThemeShadow"), shadow, LayoutOverride(fill)))
+            if (color::ShadowField(*this, colorContext, idManager.AllocateDynamicID("settingsThemeShadow"), shadow, LayoutOverride(fill)))
                 set(ShadowText(shadow));
         }
         else

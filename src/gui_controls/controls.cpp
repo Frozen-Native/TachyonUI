@@ -124,9 +124,9 @@ namespace tachyon
 
     bool GUIApplication::Field(ID id, std::string& value, TextEditBehavior textEditBehavior, StyleRef style, LayoutOverride&& constraints)
     {
-        // Inside a node row, fill the body after the label so the node stays grid-aligned.
-        if (nodeRowFieldMinWidth > 0 && !constraints.HasFixedWidth())
-            constraints.FlexGrow(1).MinWidth(Pixels{ nodeRowFieldMinWidth });
+        // In a row that fills (SetFieldRowFill), fill the body after the label.
+        if (m_fieldRowFill > 0 && !constraints.HasFixedWidth())
+            constraints.FlexGrow(1).MinWidth(Pixels{ m_fieldRowFill });
 
         if (guiStateManager.Construction().IsIndeterminate())
         {
@@ -961,8 +961,8 @@ namespace tachyon
         // Its parts' IDs go under the switch's own, so they don't depend on what came before.
         [[maybe_unused]] const bool pushed = idManager.PushParent(id);
 
-        // Inside a node row it sits at the right, by its socket, where fields end.
-        if (nodeRowFieldMinWidth > 0)
+        // In a row that fills (SetFieldRowFill) it sits at the row's end, where fields end.
+        if (m_fieldRowFill > 0)
         {
             tachyon::Element spacer{};
             spacer.id       = idManager.AllocateDynamicID("switchSpacer");
@@ -1230,8 +1230,8 @@ namespace tachyon
         {
             for (ID swatchID : scope.claimedSwatches)
             {
-                m_colorPickerSub->KeepSwatchAlive(swatchID);
-                m_gradientEditorSub->KeepSwatchAlive(swatchID);
+                m_swatchSlots.KeepAlive(swatchID);
+                m_replayedSwatches.push_back(swatchID);
             }
 
             // Hit: leave the container empty; OnRender blits the cached primitives in its place.
@@ -1257,14 +1257,15 @@ namespace tachyon
 
     VisualColorStyleIndex GUIApplication::AppColorStyle(ID owner, color4f color)
     {
-        NoteSwatchClaim(owner);
-        VisualColorStyleIndex& slot = m_colorPickerSub->ClaimSwatchStyle(owner);
-        const ColorStyle style = ColorStyle::Create(color);
-        if (slot == VisualColorStyleIndex::Invalid)
-            slot = styleManager.CreateColorStyle(style);
-        else
-            styleManager.UpdateColorStyle(slot, style);
+        VisualColorStyleIndex& slot = ClaimSwatchStyle(owner);
+        SetColorStyle(styleManager, slot, color);
         return slot;
+    }
+
+    VisualColorStyleIndex& GUIApplication::ClaimSwatchStyle(ID owner)
+    {
+        NoteSwatchClaim(owner);
+        return m_swatchSlots.Claim(owner).index;
     }
 
     // Called for every BeginCached, hit or miss.
@@ -1356,13 +1357,6 @@ namespace tachyon
                 m_uiCache->Invalidate(e->id);
         }
     }
-
-    void GUIApplication::InvalidatePanel(ID panelId)
-    {
-        if (const ID* contentID = m_panelContentIDs.Find(panelId))
-            Invalidate(*contentID);
-    }
-
 
     // ---------------------------------------------------------------------------
     // Horizontal / Vertical flex containers (BeginArea with a direction/wrap style)

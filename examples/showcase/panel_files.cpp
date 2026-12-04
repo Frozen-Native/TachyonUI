@@ -1,5 +1,7 @@
 #include "application.h"
 #include <gui_dialogs/gui_dialogs.h>
+#include <gui_views/gui_views.h>
+#include <gui_docking/gui_docking.h>
 #include <app_controls/gui_file_icons.h>
 #include <app_controls/gui_file_system.h>
 #include <app_controls/gui_file_thumbnails.h>
@@ -15,7 +17,7 @@
 //
 // This file is a file browser panel demo, meant to test and demonstrate the grid view and
 // drag & drop features - including dragging files and folders between the grid and the
-// folder tree, and dropping them in from other applications. It browses an IFileSystem: a
+// folder tree, and dropping them in from other applications. It browses an app_controls::IFileSystem: a
 // copy of a folder on the disk (the showcase's workdirectory, or the one given with
 // --files), read as it's browsed. Moves, renames and dropped files change only the copy;
 // the disk is never written. Files on the disk show their thumbnails, as Explorer does.
@@ -43,7 +45,7 @@ namespace tachyon
     }
 
     // Flat row index a tree's single-selection points at (-1 if none).
-    static int SelectedFlat(const tachyon::TableState& state,
+    static int SelectedFlat(const tachyon::views::TableState& state,
                             const std::vector<int>& visibleIdx)
     {
         if (state.selectedRowID.GetMode() != tachyon::IDMode::SubRange) return -1;
@@ -53,7 +55,7 @@ namespace tachyon
     }
 
     // Folders first, then by name (case-insensitive): the view is sorted, not ordered by hand.
-    static bool EntryBefore(const FileEntry& a, const FileEntry& b)
+    static bool EntryBefore(const app_controls::FileEntry& a, const app_controls::FileEntry& b)
     {
         if (a.isFolder != b.isFolder)
             return a.isFolder;
@@ -79,20 +81,20 @@ namespace tachyon
     // the icons it made in the text system (DisableFilesPanel).
     struct FilesPanel
     {
-        std::shared_ptr<MemoryFileSystem> files;   // shared with the other Files panels
-        std::unique_ptr<FileIcons>        fileIcons;       // the OS's icons, where there are any
-        std::unique_ptr<FileThumbnails>   fileThumbnails;  // and its pictures of what's in the files on the disk
+        std::shared_ptr<app_controls::MemoryFileSystem> files;   // shared with the other Files panels
+        std::unique_ptr<app_controls::FileIcons>        fileIcons;       // the OS's icons, where there are any
+        std::unique_ptr<app_controls::FileThumbnails>   fileThumbnails;  // and its pictures of what's in the files on the disk
         uint64_t                          filesGeneration = 0;
 
         tachyon::ItemDragDropConfig   gridDnD;
         tachyon::ItemDragDropConfig   folderDnD;
-        tachyon::GridViewVirtualState gridScrollState;
+        tachyon::views::GridViewVirtualState gridScrollState;
         tachyon::MultiSelectState     gridMultiSelect;
 
         // What the grid shows for the folder on view: its folders, then its files, each by name,
         // reduced to the ones that match the search.
         struct GridEntry {
-            FileEntry   file;
+            app_controls::FileEntry   file;
             std::string renameBuffer;   // a rename edits this; it goes to the file system once it's done
         };
         std::vector<GridEntry> gridEntries;
@@ -109,10 +111,10 @@ namespace tachyon
         // Folder tree left of the grid (flat VirtualTreeView rows): the root, the folders of the
         // open folders, and one level further, so a closed folder shows whether it holds any.
         // folderPaths is parallel to folderRows.
-        std::vector<tachyon::TreeViewRow> folderRows;
+        std::vector<tachyon::views::TreeViewRow> folderRows;
         std::vector<std::string>          folderPaths;
         std::vector<int>                  folderVisibleIdx;
-        tachyon::TableState               folderTreeState;
+        tachyon::views::TableState               folderTreeState;
         int                               folderTreeWidth = 180; // CSS pixels
         std::unordered_set<std::string>   openFolders;           // paths
         std::string                       currentFolder;         // the path of the folder on view
@@ -125,9 +127,9 @@ namespace tachyon
         std::string                       filesSearch;
         std::string                       filesQueryLower;
         bool                              gridFilterDirty = true;
-        std::vector<tachyon::TreeViewRow> filteredFolderRows;
+        std::vector<tachyon::views::TreeViewRow> filteredFolderRows;
         std::vector<int>                  filteredFolderVisibleIdx;
-        tachyon::TableState               filteredFolderState;
+        tachyon::views::TableState               filteredFolderState;
         std::vector<int>                  filteredToMaster; // filtered flat idx -> master flat idx
 
         const GridEntry* GridEntryAt(int visiblePos) const
@@ -138,7 +140,7 @@ namespace tachyon
         // Whether the folder tree has flat row `flat` open.
         bool FolderOpen(size_t flat) const
         {
-            return folderTreeState.openRows.contains(tachyon::TreeViewRowKey(folderRows[flat], flat));
+            return folderTreeState.openRows.contains(tachyon::views::TreeViewRowKey(folderRows[flat], flat));
         }
 
         // The flat row index of a tree row's ID (-1 if not one of the rows).
@@ -149,9 +151,9 @@ namespace tachyon
             return (visIdx >= 0 && visIdx < static_cast<int>(folderVisibleIdx.size())) ? folderVisibleIdx[visIdx] : -1;
         }
 
-        std::vector<FileEntry> SortedList(std::string_view folder) const
+        std::vector<app_controls::FileEntry> SortedList(std::string_view folder) const
         {
-            std::vector<FileEntry> list = files->List(folder);
+            std::vector<app_controls::FileEntry> list = files->List(folder);
             std::sort(list.begin(), list.end(), EntryBefore);
             return list;
         }
@@ -173,12 +175,12 @@ namespace tachyon
         // seen, so their folders are listed too (each row knows whether it has children).
         void AddFolderRows(const std::string& path, int depth, bool shown)
         {
-            for (const FileEntry& entry : SortedList(path))
+            for (const app_controls::FileEntry& entry : SortedList(path))
             {
                 if (!entry.isFolder)
                     continue;
-                const std::string child = JoinPath(path, entry.name);
-                tachyon::TreeViewRow row{};
+                const std::string child = app_controls::JoinPath(path, entry.name);
+                tachyon::views::TreeViewRow row{};
                 row.name   = entry.name;
                 row.depth  = depth;
                 const bool open = openFolders.contains(child);
@@ -193,18 +195,18 @@ namespace tachyon
         {
             folderRows.clear();
             folderPaths.clear();
-            tachyon::TreeViewRow root{};
+            tachyon::views::TreeViewRow root{};
             root.name = rootName;
             folderRows.push_back(std::move(root));
             folderPaths.push_back("");
             AddFolderRows("", 1, openFolders.contains(""));
-            GUIApplication::RebuildTreeViewIndex(folderRows);
+            views::RebuildTreeViewIndex(folderRows);
             // The rows are named by position, which a rebuild changes: the tree opens what
             // openFolders, by path, says.
             folderTreeState.openRows.clear();
             for (size_t i = 0; i < folderRows.size(); ++i)
                 if (openFolders.contains(folderPaths[i]))
-                    folderTreeState.openRows.insert(tachyon::TreeViewRowKey(folderRows[i], i));
+                    folderTreeState.openRows.insert(tachyon::views::TreeViewRowKey(folderRows[i], i));
             // Visible indices moved - the render pass re-selects currentFolder.
             folderTreeState.selectedRowID = tachyon::ID::Invalid();
         }
@@ -213,7 +215,7 @@ namespace tachyon
         void RebuildGridVisible()
         {
             gridEntries.clear();
-            for (FileEntry& file : SortedList(currentFolder))
+            for (app_controls::FileEntry& file : SortedList(currentFolder))
                 if (SearchMatches(file.name, filesQueryLower))
                 {
                     std::string name = file.name;
@@ -237,7 +239,7 @@ namespace tachyon
                 chain.resize(folderRows[i].depth);
                 chain.push_back(i);
                 bool hasHit = false;
-                for (const FileEntry& entry : files->List(folderPaths[i]))
+                for (const app_controls::FileEntry& entry : files->List(folderPaths[i]))
                     if (SearchMatches(entry.name, filesQueryLower)) { hasHit = true; break; }
                 if (hasHit)
                     for (int a : chain) keep[a] = 1;
@@ -245,15 +247,15 @@ namespace tachyon
             for (int i = 0; i < int(folderRows.size()); ++i)
             {
                 if (!keep[i]) continue;
-                tachyon::TreeViewRow r = folderRows[i];
+                tachyon::views::TreeViewRow r = folderRows[i];
                 r.renameBuffer = nullptr; // copies don't write back - no rename
                 filteredFolderRows.push_back(std::move(r));
                 filteredToMaster.push_back(i);
             }
-            GUIApplication::RebuildTreeViewIndex(filteredFolderRows);
+            views::RebuildTreeViewIndex(filteredFolderRows);
             filteredFolderState.openRows.clear();
             for (size_t i = 0; i < filteredFolderRows.size(); ++i)
-                filteredFolderState.openRows.insert(tachyon::TreeViewRowKey(filteredFolderRows[i], i));
+                filteredFolderState.openRows.insert(tachyon::views::TreeViewRowKey(filteredFolderRows[i], i));
         }
 
         // The path a drag payload stands for; false for none (the root doesn't move).
@@ -270,7 +272,7 @@ namespace tachyon
             }
             const GridEntry* entry = GridEntryAt(static_cast<int>(payload));
             if (!entry) return false;
-            path = JoinPath(currentFolder, entry->file.name);
+            path = app_controls::JoinPath(currentFolder, entry->file.name);
             return true;
         }
 
@@ -284,10 +286,10 @@ namespace tachyon
             };
             for (const auto& [id, index] : gridItemIDs)
                 if (index < int(gridEntries.size()) && under(id))
-                    return gridEntries[size_t(index)].file.isFolder ? JoinPath(currentFolder, gridEntries[size_t(index)].file.name)
+                    return gridEntries[size_t(index)].file.isFolder ? app_controls::JoinPath(currentFolder, gridEntries[size_t(index)].file.name)
                                                                     : currentFolder;
             const bool searching = !filesQueryLower.empty();
-            const tachyon::TableState& state      = searching ? filteredFolderState : folderTreeState;
+            const tachyon::views::TableState& state      = searching ? filteredFolderState : folderTreeState;
             const std::vector<int>&    visibleIdx = searching ? filteredFolderVisibleIdx : folderVisibleIdx;
             for (size_t vi = 0; vi < visibleIdx.size(); ++vi)
                 if (under(state.RowIDForIndex(static_cast<int>(vi))))
@@ -303,18 +305,18 @@ namespace tachyon
         bool CanDropInto(uintptr_t payload, const std::string& folder) const
         {
             std::string path;
-            if (!PayloadPath(payload, path) || ParentPath(path) == folder) return false;
+            if (!PayloadPath(payload, path) || app_controls::ParentPath(path) == folder) return false;
             std::string inside = folder;
             return !Retarget(inside, path, "");
         }
     };
 
-    ID Application::CreateFilesPanel(std::unordered_map<ID, Panel>& panels, std::string title)
+    ID Application::CreateFilesPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title)
     {
         auto panel = std::make_shared<FilesPanel>();
         std::erase_if(m_filesPanels, [](const auto& p) { return p.expired(); });   // closed ones
         m_filesPanels.push_back(panel);
-        const ID id = CreatePanel(panels, std::move(title), showcase.panelFilesIcon, [this, panel] { RenderFilesPanel(*panel); }, {},
+        const ID id = docking::CreatePanel(*this, dockingContext, panels, std::move(title), showcase.panelFilesIcon, [this, panel] { RenderFilesPanel(*panel); }, {},
                                   [this, panel] { EnableFilesPanel(*panel); }, [this, panel] { DisableFilesPanel(*panel); });
         // Rebuilt as an import goes on: its bar and its tile's ring show how far.
         panels[id].cacheSignature = [this]() -> std::optional<uint64_t> { return ProgressLook(); };
@@ -335,10 +337,10 @@ namespace tachyon
         std::string error;
         if (!p.files->Move(path, folder, error))
         {
-            ShowToast(*this, ToastDesc{ .severity = Severity::Error, .title = "Can't move \"" + std::string(FileName(path)) + "\"", .body = error });
+            dialogs::ShowToast(*this, dialogContext, dialogs::ToastDesc{ .severity = dialogs::Severity::Error, .title = "Can't move \"" + std::string(app_controls::FileName(path)) + "\"", .body = error });
             return;
         }
-        FolderMoved(path, JoinPath(folder, FileName(path)));
+        FolderMoved(path, app_controls::JoinPath(folder, app_controls::FileName(path)));
     }
 
     // Renames whose editors closed: a name that's changed goes to the file system; one it
@@ -348,17 +350,17 @@ namespace tachyon
         std::vector<std::pair<std::string, std::string>> renames; // path, new name
         for (const FilesPanel::GridEntry& entry : p.gridEntries)
             if (entry.renameBuffer != entry.file.name)
-                renames.emplace_back(JoinPath(p.currentFolder, entry.file.name), entry.renameBuffer);
+                renames.emplace_back(app_controls::JoinPath(p.currentFolder, entry.file.name), entry.renameBuffer);
         for (size_t i = 1; i < p.folderRows.size(); ++i)
-            if (p.folderRows[i].name != FileName(p.folderPaths[i]))
+            if (p.folderRows[i].name != app_controls::FileName(p.folderPaths[i]))
                 renames.emplace_back(p.folderPaths[i], p.folderRows[i].name);
         for (const auto& [path, name] : renames)
         {
             std::string error;
             if (p.files->Rename(path, name, error))
-                FolderMoved(path, JoinPath(ParentPath(path), name));
+                FolderMoved(path, app_controls::JoinPath(app_controls::ParentPath(path), name));
             else
-                ShowToast(*this, ToastDesc{ .severity = Severity::Error, .title = "Can't rename \"" + std::string(FileName(path)) + "\"", .body = error });
+                dialogs::ShowToast(*this, dialogContext, dialogs::ToastDesc{ .severity = dialogs::Severity::Error, .title = "Can't rename \"" + std::string(app_controls::FileName(path)) + "\"", .body = error });
         }
         // Back to the file system's names, the refused ones too.
         p.treeDirty = true;
@@ -366,8 +368,8 @@ namespace tachyon
 
     void Application::EnableFilesPanel(FilesPanel& p)
     {
-        p.fileIcons      = std::make_unique<FileIcons>(*textSystem, 48);
-        p.fileThumbnails = std::make_unique<FileThumbnails>(*textSystem);
+        p.fileIcons      = std::make_unique<app_controls::FileIcons>(*textSystem, 48);
+        p.fileThumbnails = std::make_unique<app_controls::FileThumbnails>(*textSystem);
         // A thumbnail read while the app sleeps: draw it.
         p.fileThumbnails->SetOnRead([this] { RequestRedraw(); });
         if (p.files)
@@ -393,7 +395,7 @@ namespace tachyon
         p.files = m_files.lock();
         if (!p.files)
         {
-            p.files = std::make_shared<MemoryFileSystem>(root);
+            p.files = std::make_shared<app_controls::MemoryFileSystem>(root);
             m_files = p.files;
             // Some documents to open with a double-click, in the copy only.
             if (m_filesRoot.empty())
@@ -412,7 +414,7 @@ namespace tachyon
             std::string path;
             if (!p.PayloadPath(visual.payloadValue, path)) return;
             const FilesPanel::GridEntry* entry = IsFolderPayload(visual.payloadValue) ? nullptr : p.GridEntryAt(static_cast<int>(visual.payloadValue));
-            const IconID icon = entry ? FileIcon(p, entry->file) : FileIcon(p, FileName(path), true);
+            const IconID icon = entry ? FileIcon(p, entry->file) : FileIcon(p, app_controls::FileName(path), true);
             if (icon == IconID::Invalid) return;
             if (BeginCursorGhostWindow(showcase.dragGhostWindowID, visual.screenPos))
             {
@@ -428,8 +430,8 @@ namespace tachyon
                 return;
             if (entry->file.isFolder)
             {
-                p.currentFolder = JoinPath(p.currentFolder, entry->file.name);
-                p.openFolders.insert(std::string(ParentPath(p.currentFolder)));
+                p.currentFolder = app_controls::JoinPath(p.currentFolder, entry->file.name);
+                p.openFolders.insert(std::string(app_controls::ParentPath(p.currentFolder)));
                 p.folderTreeState.selectedRowID = tachyon::ID::Invalid();   // re-selected from currentFolder
                 p.treeDirty       = true;
                 p.gridFilterDirty = true;
@@ -439,7 +441,7 @@ namespace tachyon
             if (entry->file.name.ends_with(".spv"))
             {
                 showcase.openErrorFile    = entry->file.name;
-                showcase.openErrorDetails = std::format("No reader for .spv files (compiled SPIR-V shaders)\n  at {}", JoinPath(p.currentFolder, entry->file.name));
+                showcase.openErrorDetails = std::format("No reader for .spv files (compiled SPIR-V shaders)\n  at {}", app_controls::JoinPath(p.currentFolder, entry->file.name));
                 showcase.openErrorWindow  = p.windowID;
                 return;
             }
@@ -457,7 +459,7 @@ namespace tachyon
         // folder on view (where a file from this grid already is).
         auto dropFolder = [&p](tachyon::ID targetID) {
             const FilesPanel::GridEntry* target = p.GridEntryAt(GridItemIndex(targetID));
-            return (target && target->file.isFolder) ? JoinPath(p.currentFolder, target->file.name) : p.currentFolder;
+            return (target && target->file.isFolder) ? app_controls::JoinPath(p.currentFolder, target->file.name) : p.currentFolder;
         };
         p.gridDnD.canDrop = [&p, dropFolder](uintptr_t payloadValue, tachyon::ID targetID) {
             return p.CanDropInto(payloadValue, dropFolder(targetID));
@@ -513,8 +515,8 @@ namespace tachyon
                 refused += (refused.empty() ? "" : "\n") + error;
         }
         if (!refused.empty())
-            ShowToast(*this, ToastDesc{ .severity = Severity::Warning,
-                                 .title = "Not added to " + (folder.empty() ? p.rootName : std::string(FileName(folder))),
+            dialogs::ShowToast(*this, dialogContext, dialogs::ToastDesc{ .severity = dialogs::Severity::Warning,
+                                 .title = "Not added to " + (folder.empty() ? p.rootName : std::string(app_controls::FileName(folder))),
                                  .body = refused });
     }
 
@@ -532,7 +534,7 @@ namespace tachyon
             return open ? showcase.folderOpenIcon : showcase.folderClosedIcon;   // the grid's filled folders
         if (const IconID os = p.fileIcons ? p.fileIcons->Get(name, false) : IconID::Invalid; os != IconID::Invalid)
             return os;
-        const std::string ext = FileIcons::Extension(name);
+        const std::string ext = app_controls::FileIcons::Extension(name);
         if (ext == ".fbx" || ext == ".obj" || ext == ".gltf" || ext == ".glb")                     return showcase.fileModelIcon;
         if (ext == ".jpg" || ext == ".jpeg" || ext == ".png" || ext == ".gif" || ext == ".bmp")    return showcase.fileImageIcon;
         if (ext == ".mp3" || ext == ".wav" || ext == ".ogg" || ext == ".flac")                     return showcase.fileAudioIcon;
@@ -543,7 +545,7 @@ namespace tachyon
 
     // A file on the disk in its thumbnail, at the grid's icon size, once it's read; until then,
     // and for a file without one, its type's icon.
-    IconID Application::FileIcon(const FilesPanel& p, const FileEntry& file, bool open)
+    IconID Application::FileIcon(const FilesPanel& p, const app_controls::FileEntry& file, bool open)
     {
         if (!file.isFolder && p.fileThumbnails)
             if (const IconID thumbnail = p.fileThumbnails->Get(file.disk, file.modified, uint32_t(styleManager.Px(kFileIconSize)));
@@ -559,9 +561,9 @@ namespace tachyon
         p.windowID = windowRegistry.GetCurrentWindowID();
 
         // A rename moves the item to its new place in the sorted view once it's done.
-        if (p.wasRenaming && !IsRenaming())
+        if (p.wasRenaming && !views::IsRenaming(viewsContext))
             ApplyFileRenames(p);
-        p.wasRenaming = IsRenaming();
+        p.wasRenaming = views::IsRenaming(viewsContext);
 
         // A folder opened or closed in the tree: its folders' rows are read in (or left).
         for (size_t i = 0; i < p.folderRows.size(); ++i)
@@ -575,7 +577,7 @@ namespace tachyon
         // Rebuilt on demand: only when the files, the tree or the search changed.
         if (p.files->Generation() != p.filesGeneration || p.treeDirty)
         {
-            if (!IsRenaming())   // not under an open editor, whose buffer is a row's name
+            if (!views::IsRenaming(viewsContext))   // not under an open editor, whose buffer is a row's name
             {
                 p.filesGeneration = p.files->Generation();
                 p.RebuildFolderTree();
@@ -583,7 +585,7 @@ namespace tachyon
                 p.gridFilterDirty = true;
             }
         }
-        if (p.gridFilterDirty && !IsRenaming())
+        if (p.gridFilterDirty && !views::IsRenaming(viewsContext))
         {
             p.filesQueryLower = SearchToLower(p.filesSearch);
             p.RebuildFolderFilter();
@@ -627,9 +629,9 @@ namespace tachyon
             for (size_t i = 0; i < p.filteredFolderRows.size(); ++i)
                 p.filteredFolderRows[i].icon = TreeFolderIcon(p.filteredFolderRows[i].HasChildren() ||
                                                               (p.fileDropFolder && p.folderPaths[size_t(p.filteredToMaster[i])] == *p.fileDropFolder));
-            VirtualTreeView(idManager.AllocateDynamicID("filesFolderTree"),
+            views::VirtualTreeView(*this, viewsContext, idManager.AllocateDynamicID("filesFolderTree"),
                             p.filteredFolderRows, p.filteredFolderVisibleIdx, p.filteredFolderState,
-                            theme.treeViewStyleRef,
+                            views::GetStyles(*this, viewsContext).treeViewStyleRef,
                             tachyon::LayoutOverride::Auto().FixedWidth(CssPx(p.folderTreeWidth)).NoGrow());
 
             const int selFiltered = SelectedFlat(p.filteredFolderState, p.filteredFolderVisibleIdx);
@@ -646,7 +648,7 @@ namespace tachyon
             // Open-folder icon while expanded or hovered as a drop target. The
             // rename pointer is refreshed every frame because rebuilds move rows;
             // the root's name is the disk folder's, which stays.
-            const int dropFlat = guiStateManager.Drag().IsDragging() ? p.RowFlat(TreeDropTargetRow()) : -1;
+            const int dropFlat = guiStateManager.Drag().IsDragging() ? p.RowFlat(views::TreeDropTargetRow(viewsContext)) : -1;
             for (size_t i = 0; i < p.folderRows.size(); ++i)
             {
                 auto& row = p.folderRows[i];
@@ -655,9 +657,9 @@ namespace tachyon
                 row.renameBuffer = i == 0 ? nullptr : &row.name;
             }
 
-            VirtualTreeView(idManager.AllocateDynamicID("filesFolderTree"),
+            views::VirtualTreeView(*this, viewsContext, idManager.AllocateDynamicID("filesFolderTree"),
                             p.folderRows, p.folderVisibleIdx, p.folderTreeState,
-                            theme.treeViewStyleRef,
+                            views::GetStyles(*this, viewsContext).treeViewStyleRef,
                             tachyon::LayoutOverride::Auto().FixedWidth(CssPx(p.folderTreeWidth)).NoGrow());
 
             const int selFlat = SelectedFlat(p.folderTreeState, p.folderVisibleIdx);
@@ -737,8 +739,8 @@ namespace tachyon
                 const LayoutOverride block = LayoutOverride{}.Width(Pixels{ styleManager.Px(200) }).NoGrow().NoShrink();
                 const ID importID = idManager.AllocateDynamicID("filesImportProgress");
                 if (progress.importCancelledAt >= 0.0f)
-                    TaskProgress(*this, importID, ProgressTask{ .name = "Import cancelled", .value = imported / ProgressDemos::kImportSecs,
-                                                         .state = TaskState::Failed,
+                    dialogs::TaskProgress(*this, dialogContext, importID, dialogs::ProgressTask{ .name = "Import cancelled", .value = imported / ProgressDemos::kImportSecs,
+                                                         .state = dialogs::TaskState::Failed,
                                                          .onRetry = [this] {
                                                              progress.importStart       = guiStateManager.Interaction().GetFrameTime();
                                                              progress.importCancelledAt = -1.0f;
@@ -746,13 +748,13 @@ namespace tachyon
                                  LayoutOverride(block));
                 else if (imported < ProgressDemos::kImportSecs)
                 {
-                    TaskProgress(*this, importID, ProgressTask{ .name = "Importing character.fbx", .value = imported / ProgressDemos::kImportSecs,
+                    dialogs::TaskProgress(*this, dialogContext, importID, dialogs::ProgressTask{ .name = "Importing character.fbx", .value = imported / ProgressDemos::kImportSecs,
                                                          .onCancel = [this] { progress.importCancelledAt = ImportElapsed(); } },
                                  LayoutOverride(block));
                 }
                 else
                 {
-                    TaskProgress(*this, importID, ProgressTask{ .name = "Import complete", .state = TaskState::Done, .note = "6.0 s" },
+                    dialogs::TaskProgress(*this, dialogContext, importID, dialogs::ProgressTask{ .name = "Import complete", .state = dialogs::TaskState::Done, .note = "6.0 s" },
                                  LayoutOverride(block));
                 }
             }
@@ -805,7 +807,7 @@ namespace tachyon
         const float imported = ImportElapsed();
         const bool  importing = !listMode && imported >= 0.0f && progress.importCancelledAt < 0.0f
                              && imported < ProgressDemos::kImportSecs;
-        VirtualGridView(idManager.AllocateDynamicID("filesGrid"), p.gridScrollState,
+        views::VirtualGridView(*this, viewsContext, idManager.AllocateDynamicID("filesGrid"), p.gridScrollState,
                         static_cast<int>(p.gridEntries.size()) + (importing ? 1 : 0), cellSize,
                         [this, &p, listMode, itemStyleFor, cellW, cellH, rowH, imported](int i, tachyon::ID itemID)
                         {
@@ -814,7 +816,7 @@ namespace tachyon
                                 BeginVertical(itemID, filesImportTileStyleRef,
                                               LayoutOverride{}.Size(Pixels{ std::max(cellW, int(p.gridScrollState.cellStretchedW)) }, Pixels{ cellH }));
                                 BeginVertical(idManager.AllocateDynamicID("filesImportWell"), filesImportWellStyleRef);
-                                CircularProgress(*this, idManager.AllocateDynamicID("filesImportRing"), imported / ProgressDemos::kImportSecs);
+                                dialogs::CircularProgress(*this, dialogContext, idManager.AllocateDynamicID("filesImportRing"), imported / ProgressDemos::kImportSecs);
                                 EndVertical();
                                 Text(idManager.AllocateDynamicID("filesImportName"), "character.fbx", filesImportNameStyleRef);
                                 EndVertical();
@@ -826,7 +828,7 @@ namespace tachyon
 
                             // Open-folder icon while hovered by a drag this folder accepts, or one
                             // from another application would drop into it.
-                            const std::string path = JoinPath(p.currentFolder, entry.file.name);
+                            const std::string path = app_controls::JoinPath(p.currentFolder, entry.file.name);
                             const bool dropTarget = entry.file.isFolder &&
                                 ((guiStateManager.Drag().IsDropTargetFor(itemID, kGridPayload) &&
                                   p.CanDropInto(guiStateManager.Drag().GetPayloadValue(), path)) ||
@@ -835,7 +837,7 @@ namespace tachyon
                             std::string_view name = entry.file.name;
 
                             if (listMode)
-                                GridViewItem(itemID, { icon, name }, tachyon::ElementState::None,
+                                views::GridViewItem(*this, viewsContext, itemID, { icon, name }, tachyon::ElementState::None,
                                              &entry.renameBuffer,
                                              theme.gridViewListItemStyleRef,
                                              LayoutOverride{}.Height(Pixels{ rowH }).FlexGrow(1));
@@ -843,7 +845,7 @@ namespace tachyon
                                 // Stretched width: the grid's columns split the
                                 // viewport evenly, so the cells fill each row
                                 // instead of leaving a gap on the right.
-                                GridViewItem(itemID, { icon, name }, tachyon::ElementState::None,
+                                views::GridViewItem(*this, viewsContext, itemID, { icon, name }, tachyon::ElementState::None,
                                              &entry.renameBuffer,
                                              itemStyleFor(icon),
                                              LayoutOverride{}.Size(

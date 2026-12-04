@@ -4,14 +4,17 @@
 #include <gui_core/diagnostics/gui_logging.h>
 #include <gui_core/input/gui_command_manager.h> // CommandMode enum (why is this defined here?)
 #include <gui_core/diagnostics/gui_profiler.h>  // Diagnostics::IsProfilingEnabled (profiler panel cache opt-out)
-#include <gui_controls/gui_node_view_helpers.h> // ApplyNodeViewEdit (node-view undo)
-#include <gui_controls/gui_view_state.h>
+#include <gui_nodes/gui_node_view_helpers.h> // ApplyNodeViewEdit (node-view undo)
 #include <gui_core/gui_json.h>
 #if TACHYON_D3D12
 #include <gui_core/graphics/d3d12/d3d12_graphics_context.h>
 #endif
 #if TACHYON_VULKAN
 #include <gui_core/graphics/vulkan/vk_window_context.h>
+#include <gui_curves/gui_curves.h>
+#include <gui_color/gui_color.h>
+#include <gui_nodes/gui_nodes.h>
+#include <gui_docking/gui_docking.h>
 #endif
 
 #include <algorithm>
@@ -34,13 +37,14 @@ namespace tachyon
 
     Result<void> Application::Initialize(const InitializeOptions& options)
     {
-        const std::string_view styleFiles[] = { "styles.css", "showcase.css" };
+        const std::string_view styleFiles[] = { "styles.css", "app_controls.css", "showcase.css" };
         SetStyleFiles(styleFiles);
         // The showcase shows text in many scripts, so it loads the optional Noto fallbacks.
         InitializeOptions withFallbacks = options;
         withFallbacks.fallbackFonts = "fonts/Noto-otf";
         if (Result<void> result = GUIApplication::Initialize(withFallbacks); !result)
             return result;
+        docking::Install(*this, dockingContext);
 
         // Application-specific resources and styles
         if (!InitializeShowcaseResources() ||
@@ -64,10 +68,10 @@ namespace tachyon
         PersistThemeVariables("themeVariables");
         PersistShortcuts("shortcuts", commandManager);
         AddBuiltInLayouts();
-        PersistLayoutPresets("layouts", showcase.layoutPresets);
+        docking::PersistLayoutPresets(*this, "layouts", showcase.layoutPresets);
         PersistWindow("main", showcase.windowLayoutID2);
-        PersistDocuments("documents", [this] {
-            std::vector<DocumentWindowRef> windows;
+        docking::PersistDocuments(*this, dockingContext, "documents", [this] {
+            std::vector<docking::DocumentWindowRef> windows;
             if (showcase.mainWindowOpen)
                 windows.push_back({ showcase.windowLayoutID2, &showcase.documents });
             for (const auto& window : showcase.documentWindows)
@@ -164,6 +168,9 @@ namespace tachyon
 
     void Application::Cleanup()
     {
+        dialogs::Cleanup(*this, dialogContext);
+        color::Cleanup(*this, colorContext);
+        docking::Cleanup(*this, dockingContext);
         if (pastedImage != nullptr && graphicsContext != nullptr)
         {
             graphicsContext->UnregisterImage(pastedImageIndex);
@@ -172,10 +179,10 @@ namespace tachyon
 
         // The documents close, in every window: their panels are hidden and destroyed (the
         // Hierarchy panels' row IDs with them), and their IDs and trees' go back.
-        CloseAllDocuments(showcase.documents);
+        docking::CloseAllDocuments(*this, dockingContext, showcase.documents);
         for (const auto& window : showcase.documentWindows)
-            CloseAllDocuments(window->documents);
-        ReleaseDockingLayout(m_capture.layout);
+            docking::CloseAllDocuments(*this, dockingContext, window->documents);
+        docking::ReleaseDockingLayout(*this, dockingContext, m_capture.layout);
 
         // The undo history's steps give back the IDs of what only they still hold.
         commandManager.History().Clear();
@@ -199,21 +206,21 @@ namespace tachyon
 
         // Made on first use, so some may never have been.
         const auto release = [this](ID id) { if (id != ID::Invalid()) idManager.ReleaseStaticID(id); };
-        for (const NodeGraph* view : { &showcase.nodeGraph, &showcase.enemyMachine, &showcase.combatMachine })
+        for (const nodes::NodeGraph* view : { &showcase.nodeGraph, &showcase.enemyMachine, &showcase.combatMachine })
         {
-            for (const NodeModel& node : view->nodes)                  release(node.stableID);
-            for (const NodeFrame& frame : view->frames)                release(frame.stableID);
-            for (const StateTransition& transition : view->transitions) release(transition.stableID);
+            for (const nodes::NodeModel& node : view->nodes)                  release(node.stableID);
+            for (const nodes::NodeFrame& frame : view->frames)                release(frame.stableID);
+            for (const nodes::StateTransition& transition : view->transitions) release(transition.stableID);
         }
-        for (const TimelineTrack& track : animation.tracks)
+        for (const app_controls::TimelineTrack& track : animation.tracks)
         {
             release(track.stableID);
-            for (const TimelineKey& key : track.keys)       release(key.stableID);
-            for (const TimelineEvent& event : track.events) release(event.stableID);
+            for (const app_controls::TimelineKey& key : track.keys)       release(key.stableID);
+            for (const app_controls::TimelineEvent& event : track.events) release(event.stableID);
         }
-        for (const CurveData* view : { &animationCurves, &showcase.demoCurve, &showcase.demoColorCurves })
-            for (const CurveChannel& channel : view->channels)
-                for (const CurveKey& key : channel.curve.keys)
+        for (const curves::CurveData* view : { &animationCurves, &showcase.demoCurve, &showcase.demoColorCurves })
+            for (const curves::CurveChannel& channel : view->channels)
+                for (const curves::CurveKey& key : channel.curve.keys)
                     release(key.stableID);
         release(m_capture.windowID);
         release(m_capture.areaID);
@@ -245,33 +252,33 @@ namespace tachyon
         GUIApplication::Cleanup();
     }
 
-    void Application::SetUpNodeGraphView(NodeViewState& view)
+    void Application::SetUpNodeGraphView(nodes::NodeViewState& view)
     {
-        NodeViewState* const self = &view;
+        nodes::NodeViewState* const self = &view;
         view.commandMode = nodeViewMode;
         view.breadcrumb  = { "Graphs", "Terrain material" };
 
         // A new wire dropped on the empty canvas: a reroute there, of the wire's kind, wired
         // to where the wire came from. An app would offer the nodes it could take.
-        self->onWireDroppedOnCanvas = [this, self](PropertyEndpoint from, bool fromOutput, float2 at)
+        self->onWireDroppedOnCanvas = [this, self](nodes::PropertyEndpoint from, bool fromOutput, float2 at)
         {
-            const NodeViewRef shown{ showcase.nodeGraph, *self };
+            const nodes::NodeViewRef shown{ showcase.nodeGraph, *self };
             // Added and wired in one step, so one undo takes both back.
-            NodeViewEdit edit = AddNodeEdit(shown, RerouteNode(at,
+            nodes::NodeViewEdit edit = nodes::AddNodeEdit(shown, RerouteNode(at,
                 shown.graph.nodes[size_t(from.nodeIdx)].properties[size_t(from.propIdx)].socketColor));
-            const PropertyEndpoint added{ edit.nodes[0].index, 0 };
+            const nodes::PropertyEndpoint added{ edit.nodes[0].index, 0 };
             if (fromOutput)
                 edit.rewires.push_back({ .input = added, .from = {}, .to = from });
             else
                 edit.rewires.push_back({ .input = from, .from = {}, .to = added });
-            CommitNodeViewEdit(shown, edit);
+            nodes::CommitNodeViewEdit(shown, edit);
         };
 
         // The selection changing, as a properties panel would follow it.
         self->onSelectionChanged = [this, self]
         {
             std::string titles;
-            for (const NodeModel& node : showcase.nodeGraph.nodes)
+            for (const nodes::NodeModel& node : showcase.nodeGraph.nodes)
                 if (self->selectedNodeIDs.contains(node.stableID))
                     titles += (titles.empty() ? "" : ", ") + node.title;
             TACHYON_LOG_INFO(kLogShowcase, "Node selection: {}", titles.empty() ? std::string("none") : titles);
@@ -291,19 +298,19 @@ namespace tachyon
             }
             EndMenu();   // also while it's closed
             MenuItem("Add Reroute here", [this, self, at] {
-                CommitNodeViewEdit({ showcase.nodeGraph, *self }, AddNodeEdit({ showcase.nodeGraph, *self }, RerouteNode(at, { 0.20f, 0.75f, 0.72f, 1.0f })));
+                nodes::CommitNodeViewEdit({ showcase.nodeGraph, *self }, nodes::AddNodeEdit({ showcase.nodeGraph, *self }, RerouteNode(at, { 0.20f, 0.75f, 0.72f, 1.0f })));
             });
             MenuSeparator();
             const bool selection = !self->selectedNodeIDs.empty();
-            MenuItem(selection ? "Frame selection" : "Frame all", [this, self] { FrameSelectedNodes({ showcase.nodeGraph, *self }); });
-            const bool curved = showcase.nodeGraph.wireShape == NodeWireShape::Curved;
+            MenuItem(selection ? "Frame selection" : "Frame all", [this, self] { nodes::FrameSelectedNodes({ showcase.nodeGraph, *self }); });
+            const bool curved = showcase.nodeGraph.wireShape == nodes::NodeWireShape::Curved;
             MenuItem(curved ? "Show grid aligned wires" : "Show curved wires", [this, curved] {
-                showcase.nodeGraph.wireShape = curved ? NodeWireShape::Orthogonal : NodeWireShape::Curved;
+                showcase.nodeGraph.wireShape = curved ? nodes::NodeWireShape::Orthogonal : nodes::NodeWireShape::Curved;
             });
             // An empty frame where it was clicked, its title bar's left end there.
             MenuItem("Add frame here", [this, self, at] {
-                const int g = std::max(1, theme.nodeGridSize);
-                CommitNodeViewEdit({ showcase.nodeGraph, *self }, AddFrameEdit({ showcase.nodeGraph, *self }, NodeFrame{
+                const int g = std::max(1, nodes::GetStyles(*this, nodesContext).nodeGridSize);
+                nodes::CommitNodeViewEdit({ showcase.nodeGraph, *self }, nodes::AddFrameEdit({ showcase.nodeGraph, *self }, nodes::NodeFrame{
                     .stableID = idManager.CreateStaticID(), .title = "Frame",
                     .pos = { int32_t(at.x), int32_t(at.y) }, .size = { 24 * g, 14 * g } }));
             });
@@ -311,10 +318,10 @@ namespace tachyon
         // A frame's menu: rename it, tint it, or take it away (its nodes stay).
         self->onFrameContextMenu = [this, self](int frame)
         {
-            MenuItem("Rename", [this, self, frame] { RenameFrame({ showcase.nodeGraph, *self }, frame); });
+            MenuItem("Rename", [this, self, frame] { nodes::RenameFrame({ showcase.nodeGraph, *self }, frame); });
             const bool collapsed = showcase.nodeGraph.frames[size_t(frame)].collapsed;
             MenuItem(collapsed ? "Expand" : "Collapse", [this, self, frame, collapsed] {
-                CommitNodeViewEdit({ showcase.nodeGraph, *self }, CollapseFrameEdit({ showcase.nodeGraph, *self }, frame, !collapsed));
+                nodes::CommitNodeViewEdit({ showcase.nodeGraph, *self }, nodes::CollapseFrameEdit({ showcase.nodeGraph, *self }, frame, !collapsed));
             });
             if (BeginMenu("Color"))
             {
@@ -332,10 +339,10 @@ namespace tachyon
                     const bool current = showcase.nodeGraph.frames[size_t(frame)].color == tint.color;
                     if (current) BeginSelected();
                     MenuItem(tint.name, [this, self, frame, color = tint.color] {
-                        const NodeViewRef shown{ showcase.nodeGraph, *self };
-                        NodeFrame tinted = shown.graph.frames[size_t(frame)];
+                        const nodes::NodeViewRef shown{ showcase.nodeGraph, *self };
+                        nodes::NodeFrame tinted = shown.graph.frames[size_t(frame)];
                         tinted.color = color;
-                        CommitNodeViewEdit(shown, NodeViewEdit{ .frameChanges = { { frame, shown.graph.frames[size_t(frame)], tinted } } });
+                        nodes::CommitNodeViewEdit(shown, nodes::NodeViewEdit{ .frameChanges = { { frame, shown.graph.frames[size_t(frame)], tinted } } });
                     });
                     if (current) EndSelected();
                 }
@@ -344,7 +351,7 @@ namespace tachyon
             MenuSeparator();
             MenuItem({ showcase.deleteIcon, "Delete frame" }, [this, self, frame] {
                 const int only[] = { frame };
-                CommitNodeViewEdit({ showcase.nodeGraph, *self }, RemoveFramesEdit({ showcase.nodeGraph, *self }, only));
+                nodes::CommitNodeViewEdit({ showcase.nodeGraph, *self }, nodes::RemoveFramesEdit({ showcase.nodeGraph, *self }, only));
             });
         };
         self->onNodeContextMenu = [this, self](int node)
@@ -353,13 +360,13 @@ namespace tachyon
             // node, reroutes aside, or delete it, saying how much that is.
             const bool collapse = !showcase.nodeGraph.nodes[size_t(node)].collapsed;
             MenuItem(collapse ? "Collapse" : "Expand", [this, self, collapse] {
-                const NodeViewRef shown{ showcase.nodeGraph, *self };
-                NodeViewEdit edit;
+                const nodes::NodeViewRef shown{ showcase.nodeGraph, *self };
+                nodes::NodeViewEdit edit;
                 for (int n = 0; n < int(shown.graph.nodes.size()); ++n)
-                    if (const NodeModel& other = shown.graph.nodes[size_t(n)];
+                    if (const nodes::NodeModel& other = shown.graph.nodes[size_t(n)];
                         shown.state.selectedNodeIDs.contains(other.stableID) && !other.reroute && other.collapsed != collapse)
                         edit.collapses.push_back({ n, other.collapsed, collapse });
-                CommitNodeViewEdit(shown, edit);
+                nodes::CommitNodeViewEdit(shown, edit);
             });
             // A frame round the selection, the selected frames in it too.
             MenuItem("Group selection", "Ctrl G", [this, self] { GroupSelection(*self); });
@@ -389,7 +396,7 @@ namespace tachyon
         for (const color4f recent : { color4f{ 0.290f, 0.761f, 0.549f, 1.0f }, color4f{ 0.180f, 0.290f, 1.000f, 1.0f },
                                       color4f{ 0.545f, 0.176f, 0.839f, 0.5f }, color4f{ 1.000f, 0.180f, 0.180f, 1.0f },
                                       color4f{ 0.231f, 0.510f, 0.965f, 1.0f } })
-            AddRecentColor(recent);
+            color::AddRecentColor(*this, colorContext, recent);
 
         // Files or text dropped from another application where nothing takes them (the Files
         // panel does): noted in the log.
@@ -409,7 +416,7 @@ namespace tachyon
         commandManager.RegisterCommand(stateMachineMode, showcase.deleteIcon, tachyon::KeyCode::Delete, tachyon::KeyModifier::None,
                                        [this]() { if (FocusedStateMachine()) DeleteSelectedStates(FocusedMachineView()); }, "Delete States");
         commandManager.RegisterCommand(stateMachineMode, showcase.frameSelectedIcon, tachyon::KeyCode::KeyF, tachyon::KeyModifier::None,
-                                       [this]() { if (FocusedStateMachine()) FrameSelectedNodes(FocusedMachineView()); },
+                                       [this]() { if (FocusedStateMachine()) nodes::FrameSelectedNodes(FocusedMachineView()); },
                                        "Frame Selected");
         hierarchyMode = commandManager.RegisterMode("Hierarchy");
         hierarchyDelete = commandManager.RegisterCommand(hierarchyMode, showcase.deleteIcon, tachyon::KeyCode::Delete, tachyon::KeyModifier::None,
@@ -421,7 +428,7 @@ namespace tachyon
             [this]()
             {
                 TACHYON_LOG_INFO(kLogShowcase, "Reset view");
-                if (NodeViewState* view = FocusedGraphView())
+                if (nodes::NodeViewState* view = FocusedGraphView())
                     view->transform = tachyon::float3x2::Identity();
             },
             "Reset view"
@@ -482,11 +489,11 @@ namespace tachyon
             []() { TACHYON_LOG_INFO(kLogShowcase, "Hold end: Pan View"); },
             "Pan View (hold)");
 
-        // NodeView - graph navigation
-        commandManager.RegisterCommand(nodeViewMode, showcase.frameSelectedIcon, tachyon::KeyCode::KeyF,  tachyon::KeyModifier::None, [this]() { if (NodeViewState* view = FocusedGraphView()) FrameSelectedNodes({ showcase.nodeGraph, *view }); }, "Frame Selected");
+        // nodes::NodeView - graph navigation
+        commandManager.RegisterCommand(nodeViewMode, showcase.frameSelectedIcon, tachyon::KeyCode::KeyF,  tachyon::KeyModifier::None, [this]() { if (nodes::NodeViewState* view = FocusedGraphView()) nodes::FrameSelectedNodes({ showcase.nodeGraph, *view }); }, "Frame Selected");
         commandManager.RegisterCommand(nodeViewMode,                         tachyon::KeyCode::KeyA,  tachyon::KeyModifier::None, []() { TACHYON_LOG_INFO(kLogShowcase, "Command: {}", "Frame All"); }, "Frame All");
         commandManager.RegisterCommand(nodeViewMode,                         tachyon::KeyCode::Space, tachyon::KeyModifier::None, []() { TACHYON_LOG_INFO(kLogShowcase, "Command: {}", "Search Nodes"); }, "Search Nodes");
-        commandManager.RegisterCommand(nodeViewMode,                         tachyon::KeyCode::KeyG,  tachyon::KeyModifier::Control, [this]() { if (NodeViewState* view = FocusedGraphView()) GroupSelection(*view); }, "Group Selection");
+        commandManager.RegisterCommand(nodeViewMode,                         tachyon::KeyCode::KeyG,  tachyon::KeyModifier::Control, [this]() { if (nodes::NodeViewState* view = FocusedGraphView()) GroupSelection(*view); }, "Group Selection");
 
         // Sculpt - brush operations.
         commandManager.RegisterCommand(sculptMode,                  tachyon::KeyCode::LeftBracket,  tachyon::KeyModifier::None, []() { TACHYON_LOG_INFO(kLogShowcase, "Command: {}", "Decrease Brush Size"); }, "Decrease Brush Size");
@@ -506,92 +513,92 @@ namespace tachyon
 
             // NodeText aligns to its socket (output => right, input => left,
             // pass-through => centred); editable rows use Label + Field.
-            NodeModel src;
+            nodes::NodeModel src;
             src.title = "Source";
             src.pos   = { styleManager.Px(-340), styleManager.Px(-140) };
-            src.properties.push_back(NodeProperty
+            src.properties.push_back(nodes::NodeProperty
             {
                 .output      = true,
-                .renderBody  = [this]() { NodeText(showcase.nodeName); },   // output => right-aligned
+                .renderBody  = [this]() { nodes::NodeText(*this, nodesContext, showcase.nodeName); },   // output => right-aligned
                 .socketColor = kTeal
             });
-            src.properties.push_back(NodeProperty
+            src.properties.push_back(nodes::NodeProperty
             {
                 .output      = true,
                 .renderBody  = [this]() { Label("Seed"); Field(showcase.nodeSeed); },
                 .socketColor = kAmber
             });
-            src.properties.push_back(NodeProperty
+            src.properties.push_back(nodes::NodeProperty
             {
                 .output      = true,
                 .renderBody  = [this]() { Label("Enabled"); Switch(showcase.nodeEnabled); },
                 .socketColor = kPurple
             });
 
-            NodeModel mix;
+            nodes::NodeModel mix;
             mix.title = "Mix";
             mix.pos   = { styleManager.Px(40), styleManager.Px(-60) };
-            mix.properties.push_back(NodeProperty
+            mix.properties.push_back(nodes::NodeProperty
             {
-                .input       = PropertyEndpoint{},
-                .renderBody  = [this]() { NodeText("Strength"); },     // input => left-aligned
+                .input       = nodes::PropertyEndpoint{},
+                .renderBody  = [this]() { nodes::NodeText(*this, nodesContext, "Strength"); },     // input => left-aligned
                 .socketColor = kTeal
             });
-            mix.properties.push_back(NodeProperty
+            mix.properties.push_back(nodes::NodeProperty
             {
-                .input       = PropertyEndpoint{},
+                .input       = nodes::PropertyEndpoint{},
                 .renderBody  = [this]() { Label("Gain"); Field(showcase.nodeGain, TextEditBehavior::ContinuousUpdate, NumericFieldConfig<float>{ .decimals = 2 }); },
                 .socketColor = kAmber
             });
-            mix.properties.push_back(NodeProperty
+            mix.properties.push_back(nodes::NodeProperty
             {
-                .input       = PropertyEndpoint{},
+                .input       = nodes::PropertyEndpoint{},
                 .output      = true,
-                .renderBody  = [this]() { NodeText("Bypass"); },       // both dots => centred
+                .renderBody  = [this]() { nodes::NodeText(*this, nodesContext, "Bypass"); },       // both dots => centred
                 .socketColor = kPurple
             });
-            mix.properties.push_back(NodeProperty
+            mix.properties.push_back(nodes::NodeProperty
             {
                 .output      = true,
-                .renderBody  = [this]() { NodeText("Result"); },       // output => right-aligned
+                .renderBody  = [this]() { nodes::NodeText(*this, nodesContext, "Result"); },       // output => right-aligned
                 .socketColor = kTeal
             });
 
-            NodeModel out;
+            nodes::NodeModel out;
             out.title = "Output";
             out.pos   = { styleManager.Px(180), styleManager.Px(100) };
-            out.properties.push_back(NodeProperty
+            out.properties.push_back(nodes::NodeProperty
             {
-                .input       = PropertyEndpoint{},
-                .renderBody  = [this]() { NodeText("Value"); },        // input => left-aligned
+                .input       = nodes::PropertyEndpoint{},
+                .renderBody  = [this]() { nodes::NodeText(*this, nodesContext, "Value"); },        // input => left-aligned
                 .socketColor = kTeal     // accepts Mix.Result / Source.Name
             });
-            out.properties.push_back(NodeProperty
+            out.properties.push_back(nodes::NodeProperty
             {
-                .input       = PropertyEndpoint{},
+                .input       = nodes::PropertyEndpoint{},
                 .renderBody  = [this]() { Label("Tint"); Field(showcase.nodeGain); },
                 .socketColor = kPurple   // accepts Source.Enabled
             });
-            out.properties.push_back(NodeProperty
+            out.properties.push_back(nodes::NodeProperty
             {
                 .output      = true,
-                .renderBody  = [this]() { NodeText("Level"); },        // output => right-aligned
+                .renderBody  = [this]() { nodes::NodeText(*this, nodesContext, "Level"); },        // output => right-aligned
                 .socketColor = kAmber    // can feed Mix.Gain (a backward wire)
             });
 
             // Texture node: a square Image() preview filling its rows exactly. The
             // node sizes to it in whole grid cells; the output dot sits on the
             // image row's bottom grid line.
-            NodeModel tex;
+            nodes::NodeModel tex;
             tex.title = "Texture";
             tex.pos   = { styleManager.Px(-340), styleManager.Px(100) };
             {
-                const int rowPitch = 2 * theme.nodeGridSize;
+                const int rowPitch = 2 * nodes::GetStyles(*this, nodesContext).nodeGridSize;
                 const int margin   = styleManager.Px(8);     // matches the image style's margin
                 const int border   = styleManager.Px(1);     // .node border each side; subtract so image+margin
                 const int rowSpan  = 4;     // +border lands the node on a clean grid multiple
-                const int imgSide  = std::max(theme.nodeGridSize, rowSpan * rowPitch - 2 * margin - 2 * border);
-                tex.properties.push_back(NodeProperty
+                const int imgSide  = std::max(nodes::GetStyles(*this, nodesContext).nodeGridSize, rowSpan * rowPitch - 2 * margin - 2 * border);
+                tex.properties.push_back(nodes::NodeProperty
                 {
                     .output      = true,   // Color output - the dot sits at the image's bottom grid line
                     .renderBody  = [this, imgSide]() { Image(demoImageIndex, tachyon::uint2{ 64, 64 }, tachyon::LayoutOverride::FixedSize(Pixels{ imgSide }, Pixels{ imgSide })); },
@@ -613,7 +620,7 @@ namespace tachyon
             // Connection rule (delegate): only sockets of the same colour may
             // connect. Endpoints are bounds-checked before this is called.
             showcase.nodeGraph.canConnect =
-                [](const NodeGraph& v, PropertyEndpoint o, PropertyEndpoint i)
+                [](const nodes::NodeGraph& v, nodes::PropertyEndpoint o, nodes::PropertyEndpoint i)
                 {
                     return v.nodes[o.nodeIdx].properties[o.propIdx].socketColor
                          == v.nodes[i.nodeIdx].properties[i.propIdx].socketColor;
@@ -621,27 +628,27 @@ namespace tachyon
 
             // The view reports each edit once it is made; it goes on the app's undo history,
             // with the text edits.
-            showcase.nodeGraph.onEdit = [this](const NodeViewEdit& edit)
+            showcase.nodeGraph.onEdit = [this](const nodes::NodeViewEdit& edit)
             {
-                const auto shared = std::make_shared<const NodeViewEdit>(edit);
+                const auto shared = std::make_shared<const nodes::NodeViewEdit>(edit);
                 commandManager.History().Push({ .description = "Edit node graph",
-                    .undo = [this, shared] { ApplyNodeViewEdit({ showcase.nodeGraph, showcase.noView }, *shared, /*undo*/ true); },
-                    .redo = [this, shared] { ApplyNodeViewEdit({ showcase.nodeGraph, showcase.noView }, *shared, /*undo*/ false); },
-                    .drop = [this, shared](bool undone) { ReleaseNodeViewEditIDs(idManager, *shared, undone); } });
+                    .undo = [this, shared] { nodes::ApplyNodeViewEdit({ showcase.nodeGraph, showcase.noView }, *shared, /*undo*/ true); },
+                    .redo = [this, shared] { nodes::ApplyNodeViewEdit({ showcase.nodeGraph, showcase.noView }, *shared, /*undo*/ false); },
+                    .drop = [this, shared](bool undone) { nodes::ReleaseNodeViewEditIDs(idManager, *shared, undone); } });
                 commandManager.History().EndMerge();
             };
 
             // Delete removes the selected nodes, their wires with them, as one edit. Their IDs
             // stay taken while the edit can be undone; its step gives them back once it can't.
             commandManager.RegisterCommand(nodeViewMode, showcase.deleteIcon, tachyon::KeyCode::Delete, tachyon::KeyModifier::None,
-                                           [this]() { if (NodeViewState* view = FocusedGraphView()) DeleteSelectedNodes(*view); }, "Delete Nodes");
+                                           [this]() { if (nodes::NodeViewState* view = FocusedGraphView()) DeleteSelectedNodes(*view); }, "Delete Nodes");
 
             // One initial connection: Source.Name (0,0) output -> Mix.Strength (1,0) input,
             // through a reroute between them.
-            showcase.nodeGraph.nodes[1].properties[0].input = PropertyEndpoint{ 0, 0 };
-            const NodeViewEdit reroute = RerouteWireEdit({ showcase.nodeGraph, showcase.noView }, WireKey(1, 0), idManager.CreateStaticID(),
+            showcase.nodeGraph.nodes[1].properties[0].input = nodes::PropertyEndpoint{ 0, 0 };
+            const nodes::NodeViewEdit reroute = nodes::RerouteWireEdit({ showcase.nodeGraph, showcase.noView }, nodes::WireKey(1, 0), idManager.CreateStaticID(),
                                                          { styleManager.Px(-120), styleManager.Px(-180) });
-            ApplyNodeViewEdit({ showcase.nodeGraph, showcase.noView }, reroute);
+            nodes::ApplyNodeViewEdit({ showcase.nodeGraph, showcase.noView }, reroute);
         }
 
         return true;
@@ -1136,7 +1143,7 @@ namespace tachyon
 
             // Register icons from SVG
             {
-                // Document types: drawn in the tab's colors (stroke currentColor).
+                // docking::Document types: drawn in the tab's colors (stroke currentColor).
                 auto documentIcon = [this](const char* name, const char* paths)
                 {
                     const std::string svg = std::string(R"(<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">)")
@@ -1331,14 +1338,14 @@ namespace tachyon
 
     // Title bar with the main menu and the command search. Most items only log;
     // Theme and Zoom reload the theme and Exit ends the run loop.
-    void Application::RenderMainMenu(ID window, ID documentsID, DocumentSet& documents, bool withSearch)
+    void Application::RenderMainMenu(ID window, ID documentsID, docking::DocumentSet& documents, bool withSearch)
     {
         // The title bar: the application's mark, then the documents' tabs.
         BeginTitleBar(idManager.AllocateDynamicID("titleBar"));
         Text(idManager.AllocateDynamicID("appIcon"), "T", appIconStyleRef);
-        DocumentBar(documentsID, documents, theme.titleBarDocumentsStyleRef);
+        docking::DocumentBar(*this, dockingContext, documentsID, documents, docking::GetStyles(*this, dockingContext).titleBarDocumentsStyleRef);
         EndTitleBar();
-        DocumentLine(documents);   // across the window, in the active document's color
+        docking::DocumentLine(*this, dockingContext, documents);   // across the window, in the active document's color
 
         // Under it, the menus, the command search and the layouts: they act on the active
         // document.
@@ -1359,7 +1366,7 @@ namespace tachyon
             EndMenu();
             // The open version again, from disk: asked first, as its changes would go.
             {
-                Document* active = documents.Active();
+                docking::Document* active = documents.Active();
                 const bool modified = active != nullptr && active->dirty;
                 if (!modified) BeginDisabled();
                 MenuItem({ showcase.syncIcon, "Reload from disk" }, [this, active, window] {
@@ -1524,20 +1531,20 @@ namespace tachyon
             showcase.exitWindow = window;
         if (window != showcase.exitWindow) return;
 
-        const std::vector<Document*> unsaved = showcase.exitForTasks ? std::vector<Document*>{} : UnsavedDocuments();
+        const std::vector<docking::Document*> unsaved = showcase.exitForTasks ? std::vector<docking::Document*>{} : UnsavedDocuments();
         int choice = -1;
         if (!unsaved.empty())
         {
             // The unsaved documents, each checked to be saved, in its type's color.
-            static constexpr MessageButton kButtons[] = {
+            static constexpr dialogs::MessageButton kButtons[] = {
                 { .label = "Don't save", .alignLeft = true },
                 { .label = "Cancel" },
-                { .label = "Save all", .kind = MessageButtonKind::Primary },
+                { .label = "Save all", .kind = dialogs::MessageButtonKind::Primary },
             };
             std::vector<std::string> names;
             names.reserve(unsaved.size());
-            std::vector<MessageDialogItem> items;
-            for (const Document* document : unsaved)
+            std::vector<dialogs::MessageDialogItem> items;
+            for (const docking::Document* document : unsaved)
             {
                 names.push_back(document->name + document->extension);
                 const auto checked = showcase.exitSave.try_emplace(document, true).first;
@@ -1547,11 +1554,11 @@ namespace tachyon
             const std::string message = unsaved.size() == 1
                 ? std::format("{} has unsaved changes. Changes you don't save are lost.", names[0])
                 : std::format("{} documents have unsaved changes. Changes you don't save are lost.", unsaved.size());
-            choice = MessageDialog(*this, showcase.exitDialogID, MessageDialogDesc{
-                .icon = MessageIcon::Warning, .title = "Save changes before closing?", .message = message, .buttons = kButtons,
+            choice = dialogs::MessageDialog(*this, dialogContext, showcase.exitDialogID, dialogs::MessageDialogDesc{
+                .icon = dialogs::MessageIcon::Warning, .title = "Save changes before closing?", .message = message, .buttons = kButtons,
                 .defaultButton = 2, .cancelButton = 1, .items = items });
             if (choice == 2)
-                for (Document* document : unsaved)
+                for (docking::Document* document : unsaved)
                     if (showcase.exitSave[document])
                         SaveShowcaseDocument(*document);
             if (choice == 0 || choice == 2) applicationQuit = true;
@@ -1559,9 +1566,9 @@ namespace tachyon
         else
         {
             // Nothing unsaved: the work still running, which quitting stops.
-            static constexpr MessageButton kButtons[] = {
+            static constexpr dialogs::MessageButton kButtons[] = {
                 { .label = "Cancel" },
-                { .label = "Quit", .kind = MessageButtonKind::Danger },
+                { .label = "Quit", .kind = dialogs::MessageButtonKind::Danger },
             };
             const std::vector<RunningTask> running = RunningWork();
             if (running.empty())
@@ -1570,13 +1577,13 @@ namespace tachyon
                 showcase.exitRequested = false;
                 return;
             }
-            std::vector<MessageDialogItem> items;
+            std::vector<dialogs::MessageDialogItem> items;
             for (const RunningTask& task : running)
                 items.push_back({ .name = task.name, .meta = task.state });
             const std::string message = running.size() == 1 ? "A background task is still running. Quitting stops it."
                                                             : std::format("{} background tasks are still running. Quitting stops them.", running.size());
-            choice = MessageDialog(*this, showcase.exitDialogID, MessageDialogDesc{
-                .icon = MessageIcon::Quit, .title = "Quit Test?", .message = message, .buttons = kButtons,
+            choice = dialogs::MessageDialog(*this, dialogContext, showcase.exitDialogID, dialogs::MessageDialogDesc{
+                .icon = dialogs::MessageIcon::Quit, .title = "Quit Test?", .message = message, .buttons = kButtons,
                 .defaultButton = 0, .cancelButton = 0, .items = items, .dontAskAgain = &showcase.quitDontAsk });
             if (choice == 1) applicationQuit = true;
             else if (choice == 0) showcase.quitDontAsk = false;   // asked to stay: it asks again next time
@@ -1588,10 +1595,10 @@ namespace tachyon
             showcase.exitSave.clear();
         }
     }
-    std::vector<Document*> Application::UnsavedDocuments()
+    std::vector<docking::Document*> Application::UnsavedDocuments()
     {
-        std::vector<Document*> unsaved;
-        auto add = [&unsaved](DocumentSet& set) {
+        std::vector<docking::Document*> unsaved;
+        auto add = [&unsaved](docking::DocumentSet& set) {
             for (const auto& document : set.documents)
                 if (document->dirty) unsaved.push_back(document.get());
         };
@@ -1601,13 +1608,13 @@ namespace tachyon
         return unsaved;
     }
 
-    void Application::SaveShowcaseDocument(Document& document)
+    void Application::SaveShowcaseDocument(docking::Document& document)
     {
         document.dirty = false;
         TACHYON_LOG_INFO(kLogShowcase, "Saved {}{}", document.name, document.extension);
     }
 
-    ID Application::CreateShowcasePanel(DockingLayout& layout, std::string_view title)
+    ID Application::CreateShowcasePanel(docking::DockingLayout& layout, std::string_view title)
     {
         const ID id = MakeShowcasePanel(layout, title);
         const auto panel = layout.panels.find(id);
@@ -1624,12 +1631,12 @@ namespace tachyon
         panel->second.onChanged = [this, data, id, alive] {
             for (const PanelOnData& other : m_panelsOnData)
                 if (other.data == data && other.id != id && !other.alive.expired())
-                    InvalidatePanel(other.id);
+                    docking::InvalidatePanel(*this, dockingContext, other.id);
         };
         return id;
     }
 
-    ID Application::MakeShowcasePanel(DockingLayout& layout, std::string_view title)
+    ID Application::MakeShowcasePanel(docking::DockingLayout& layout, std::string_view title)
     {
         auto& panels = layout.panels;
         const std::string name(title);
@@ -1638,7 +1645,7 @@ namespace tachyon
             return CreateViewportPanel(panels, name);
         if (title == "NodeView")     return CreateNodeGraphPanel(panels, name);
         if (title == "StateMachine") return CreateStateMachinePanel(panels, name);
-        if (title == "BoxTest")   return CreatePanel(panels, name, showcase.panelMiscIcon, [this] { RenderBoxTestPanel(); });
+        if (title == "BoxTest")   return docking::CreatePanel(*this, dockingContext, panels, name, showcase.panelMiscIcon, [this] { RenderBoxTestPanel(); });
         if (title == "Inspector") return CreateInspectorPanel(panels, name);
         if (title == "Hierarchy") return CreateHierarchyPanel(panels, name);
         if (title == "Log")       return CreateLogPanel(panels, name);
@@ -1647,14 +1654,14 @@ namespace tachyon
         if (title == "Table")       return CreateTablePanel(panels, name);
         if (title == "FrozenTable") return CreateFrozenTablePanel(panels, name);
         if (title == "Reorderable") return CreateReorderablePanel(panels, name);
-        if (title == "Build")       return CreatePanel(panels, name, showcase.panelBuildIcon, [this] { RenderBuildPanel(); });
+        if (title == "Build")       return docking::CreatePanel(*this, dockingContext, panels, name, showcase.panelBuildIcon, [this] { RenderBuildPanel(); });
         if (title == "Sketch")      return CreateSketchPanel(panels, name);
         if (title == "Curves")
         {
             // Its playhead moves while the timeline plays: never cached. Its pan and zoom go with
-            // the layout (Panel::saveState).
-            auto view = std::make_shared<CurveViewState>();
-            const ID id = CreatePanel(panels, name, theme.curveBezierIcon, [this, view] { RenderCurvesPanel(*view); });
+            // the layout (docking::Panel::saveState).
+            auto view = std::make_shared<curves::CurveViewState>();
+            const ID id = docking::CreatePanel(*this, dockingContext, panels, name, curves::GetStyles(*this, curvesContext).curveBezierIcon, [this, view] { RenderCurvesPanel(*view); });
             panels[id].cacheSignature = []() -> std::optional<uint64_t> { return std::nullopt; };
             panels[id].saveState    = [view] { return SaveViewState(*view); };
             panels[id].restoreState = [view](std::string_view state) { (void)RestoreViewState(*view, state); };
@@ -1664,9 +1671,9 @@ namespace tachyon
         {
             // The simulation's fill grows every frame, playing or not: never cached. Its zoom
             // goes with the layout.
-            auto view = std::make_shared<TimelineViewState>();
+            auto view = std::make_shared<app_controls::TimelineViewState>();
             SetUpTimelineView(*view);
-            const ID id = CreatePanel(panels, name, theme.timelinePlayIcon, [this, view] { RenderTimelinePanel(*view); });
+            const ID id = docking::CreatePanel(*this, dockingContext, panels, name, theme.timelinePlayIcon, [this, view] { RenderTimelinePanel(*view); });
             panels[id].cacheSignature = []() -> std::optional<uint64_t> { return std::nullopt; };
             panels[id].saveState    = [view] { return SaveViewState(*view); };
             panels[id].restoreState = [view](std::string_view state) { (void)RestoreViewState(*view, state); };
@@ -1679,7 +1686,7 @@ namespace tachyon
         // Misc is still, so it's kept; while files are dragged over the app it's built every
         // frame, for its Paste image well to show the drag.
         auto view = std::make_shared<MiscView>();
-        const ID id = CreatePanel(panels, name, showcase.panelMiscIcon, [this, view] { RenderMiscPanel(*view); });
+        const ID id = docking::CreatePanel(*this, dockingContext, panels, name, showcase.panelMiscIcon, [this, view] { RenderMiscPanel(*view); });
         panels[id].cacheSignature = [this]() -> std::optional<uint64_t> {
             if (IsFileDragging())
                 return std::nullopt;
@@ -1688,11 +1695,11 @@ namespace tachyon
         return id;
     }
 
-    void Application::FillDocument(Document& document, std::string_view main, std::string_view side)
+    void Application::FillDocument(docking::Document& document, std::string_view main, std::string_view side)
     {
         const ID mainID = CreateShowcasePanel(document.layout, main);
         const ID sideID = CreateShowcasePanel(document.layout, side);
-        document.layout.root = MakeSplit(DockSplitMode::RightPinned, 420, MakeLeaf({ mainID }), MakeLeaf({ sideID }));
+        document.layout.root = docking::MakeSplit(docking::DockSplitMode::RightPinned, 420, docking::MakeLeaf({ mainID }), docking::MakeLeaf({ sideID }));
     }
 
     namespace
@@ -1716,7 +1723,7 @@ namespace tachyon
 
     void Application::AddBuiltInLayouts()
     {
-        LayoutPresets& presets = showcase.layoutPresets;
+        docking::LayoutPresets& presets = showcase.layoutPresets;
         // Every panel: the hierarchy left, the views in the middle, the tools right, the files
         // and the log along the bottom, which keeps its height as the window grows.
         presets.AddBuiltIn("Everything",
@@ -1743,19 +1750,19 @@ namespace tachyon
         presets.SetForFileType(".mat", "Graph");
     }
 
-    bool Application::ApplyLayoutPreset(Document& document, std::string_view name)
+    bool Application::ApplyLayoutPreset(docking::Document& document, std::string_view name)
     {
-        const LayoutPreset* preset = showcase.layoutPresets.Find(name);
+        const docking::LayoutPreset* preset = showcase.layoutPresets.Find(name);
         if (!preset)
             return false;
-        DockingLayout& layout = document.layout;
-        if (!ApplyDockLayout(layout, preset->tree, [this, &layout](std::string_view key) -> std::optional<ID> {
+        docking::DockingLayout& layout = document.layout;
+        if (!docking::ApplyDockLayout(*this, dockingContext, layout, preset->tree, [this, &layout](std::string_view key) -> std::optional<ID> {
                 return CreateShowcasePanel(layout, key); }))
             return false;
         return true;
     }
 
-    Document* Application::FindShowcaseDocument(ID id)
+    docking::Document* Application::FindShowcaseDocument(ID id)
     {
         if (id == ID::Invalid())
             return nullptr;
@@ -1770,21 +1777,21 @@ namespace tachyon
     void Application::ApplyPendingLayout()
     {
         const ID id = std::exchange(showcase.pendingLayoutDocument, ID::Invalid());
-        if (Document* document = FindShowcaseDocument(id); document && !ApplyLayoutPreset(*document, showcase.pendingLayoutName))
+        if (docking::Document* document = FindShowcaseDocument(id); document && !ApplyLayoutPreset(*document, showcase.pendingLayoutName))
             TACHYON_LOG_WARNING(kLogShowcase, "Layout \"{}\" not applied", showcase.pendingLayoutName);
     }
 
-    void Application::RenderLayoutMenu(DocumentSet& documents)
+    void Application::RenderLayoutMenu(docking::DocumentSet& documents)
     {
-        Document* const document = documents.Active();
+        docking::Document* const document = documents.Active();
         if (!document)
             return;
-        LayoutPresets& presets = showcase.layoutPresets;
+        docking::LayoutPresets& presets = showcase.layoutPresets;
         const ID documentID = document->id;
         if (BeginDropdownMenu(idManager.AllocateDynamicID("layoutMenu"), { showcase.layoutsIcon, "Layouts" }))
         {
             // Picked here, given before the documents are built next frame.
-            for (const LayoutPreset& preset : presets.All())
+            for (const docking::LayoutPreset& preset : presets.All())
                 MenuItem(preset.name, [this, documentID, name = preset.name] {
                     showcase.pendingLayoutDocument = documentID;
                     showcase.pendingLayoutName     = name;
@@ -1796,11 +1803,11 @@ namespace tachyon
                 showcase.layoutNameInput.clear();
             });
 
-            const bool anySaved = std::any_of(presets.All().begin(), presets.All().end(), [](const LayoutPreset& p) { return !p.builtIn; });
+            const bool anySaved = std::any_of(presets.All().begin(), presets.All().end(), [](const docking::LayoutPreset& p) { return !p.builtIn; });
             if (!anySaved) BeginDisabled();
             if (BeginMenu(idManager.AllocateDynamicID("layoutMenuDelete"), "Delete layout"))
             {
-                for (const LayoutPreset& preset : presets.All())
+                for (const docking::LayoutPreset& preset : presets.All())
                     if (!preset.builtIn)
                         DestructiveMenuItem({ theme.deleteIcon, preset.name }, [this, name = preset.name] {
                             (void)showcase.layoutPresets.Remove(name);
@@ -1812,9 +1819,9 @@ namespace tachyon
         EndMenu();
     }
 
-    void Application::AskLayoutName(DocumentSet& documents)
+    void Application::AskLayoutName(docking::DocumentSet& documents)
     {
-        Document* const document = FindShowcaseDocument(showcase.namingLayoutDocument);
+        docking::Document* const document = FindShowcaseDocument(showcase.namingLayoutDocument);
         if (!document)
         {
             showcase.namingLayoutDocument = ID::Invalid();
@@ -1826,25 +1833,25 @@ namespace tachyon
         std::string name = showcase.layoutNameInput;
         while (!name.empty() && name.back() == ' ')  name.pop_back();
         while (!name.empty() && name.front() == ' ') name.erase(name.begin());
-        const LayoutPreset* existing = showcase.layoutPresets.Find(name);
+        const docking::LayoutPreset* existing = showcase.layoutPresets.Find(name);
         const std::string_view message = existing && existing->builtIn ? "A built-in layout has that name. Built-in layouts can't be replaced."
                                        : existing                      ? "It replaces the saved layout of that name."
                                                                        : "Saved layouts can be picked for any document.";
-        static constexpr MessageButton kButtons[] = {
+        static constexpr dialogs::MessageButton kButtons[] = {
             { .label = "Cancel" },
-            { .label = "Save", .kind = MessageButtonKind::Primary },
+            { .label = "Save", .kind = dialogs::MessageButtonKind::Primary },
         };
-        const int choice = MessageDialog(*this, showcase.layoutNameDialogID, MessageDialogDesc{
-            .icon = MessageIcon::Question, .title = "Save this layout as?", .message = message,
+        const int choice = dialogs::MessageDialog(*this, dialogContext, showcase.layoutNameDialogID, dialogs::MessageDialogDesc{
+            .icon = dialogs::MessageIcon::Question, .title = "Save this layout as?", .message = message,
             .buttons = kButtons, .defaultButton = 1, .cancelButton = 0, .input = &showcase.layoutNameInput });
-        if (choice == 1 && !showcase.layoutPresets.Save(name, SaveDockLayout(document->layout)))
-            ShowToast(*this, ToastDesc{ .severity = Severity::Warning, .title = "Layout not saved",
+        if (choice == 1 && !showcase.layoutPresets.Save(name, docking::SaveDockLayout(document->layout)))
+            dialogs::ShowToast(*this, dialogContext, dialogs::ToastDesc{ .severity = dialogs::Severity::Warning, .title = "Layout not saved",
                                  .body = name.empty() ? std::string("It needs a name.") : std::format("\"{}\" is a built-in layout.", name) });
         if (choice >= 0)
             showcase.namingLayoutDocument = ID::Invalid();
     }
 
-    DocumentSet& Application::DocumentsOfWindow(ID windowID)
+    docking::DocumentSet& Application::DocumentsOfWindow(ID windowID)
     {
         for (const auto& window : showcase.documentWindows)
             if (window->windowID == windowID)
@@ -1854,7 +1861,7 @@ namespace tachyon
         return showcase.documents;
     }
 
-    void Application::OpenFileAsDocument(DocumentSet& set, std::string_view fileName, IconID icon)
+    void Application::OpenFileAsDocument(docking::DocumentSet& set, std::string_view fileName, IconID icon)
     {
         const size_t dot = fileName.rfind('.');
         const std::string name(fileName.substr(0, dot == 0 ? fileName.size() : dot));
@@ -1872,24 +1879,24 @@ namespace tachyon
                                : extension == ".prefab" ? "prefab"
                                : extension == ".anim"   ? "animation"
                                                         : "";
-        Document& document = CreateShowcaseDocument(set, name, extension, kind);
+        docking::Document& document = CreateShowcaseDocument(set, name, extension, kind);
         if (kind.empty() && icon != IconID::Invalid)
             document.icon = icon;
         document.dirty = false;
         set.active = int(set.documents.size()) - 1;
     }
 
-    Document& Application::CreateShowcaseDocument(DocumentSet& set, std::string name, std::string extension, std::string kind)
+    docking::Document& Application::CreateShowcaseDocument(docking::DocumentSet& set, std::string name, std::string extension, std::string kind)
     {
         const IconID icon = kind == "material"  ? showcase.documentMaterialIcon
                           : kind == "layout"    ? showcase.documentLayoutIcon
                           : kind == "prefab"    ? showcase.documentPrefabIcon
                           : kind == "animation" ? showcase.documentAnimationIcon
                                                 : showcase.documentLevelIcon;
-        Document& document = CreateDocument(set, name, std::move(extension), std::move(kind), icon);
+        docking::Document& document = docking::CreateDocument(*this, dockingContext, set, name, std::move(extension), std::move(kind), icon);
         // Each sample document has its own panels, or its file type's layout; one made with "+" a
         // viewport and an inspector.
-        const LayoutPreset* forType = showcase.layoutPresets.ForFileType(document.extension);
+        const docking::LayoutPreset* forType = showcase.layoutPresets.ForFileType(document.extension);
         if (name == "Forest")        (void)ApplyLayoutPreset(document, "Everything");
         else if (forType && ApplyLayoutPreset(document, forType->name)) {}
         else if (name == "Terrain")  FillDocument(document, "NodeView", "Inspector");
@@ -1905,10 +1912,10 @@ namespace tachyon
     {
         // As they were when the showcase was last closed: each window with its documents, the
         // first in the main window. Else the samples.
-        std::vector<SavedDocumentWindow> saved = TakeSavedDocuments("documents");
+        std::vector<docking::SavedDocumentWindow> saved = docking::TakeSavedDocuments(dockingContext, "documents");
         for (size_t w = 0; w < saved.size(); ++w)
         {
-            DocumentSet* set = &showcase.documents;
+            docking::DocumentSet* set = &showcase.documents;
             if (w > 0)
             {
                 auto window = std::make_unique<DocumentWindow>();
@@ -1917,18 +1924,18 @@ namespace tachyon
                 // Its saved place, else a little in from the main window's corner.
                 window->positioned    = saved[w].rect.w > 0 && saved[w].rect.h > 0;
                 window->spawnPosition = int2{ styleManager.Px(120), styleManager.Px(120) };
-                RestoreWindowPlace(window->windowID, saved[w]);
+                docking::RestoreWindowPlace(*this, window->windowID, saved[w]);
                 SetUpDocuments(window->documents);
                 set = &window->documents;
                 showcase.documentWindows.push_back(std::move(window));
             }
-            for (const SavedDocument& document : saved[w].documents)
+            for (const docking::SavedDocument& document : saved[w].documents)
             {
                 // A panel it was saved with that its kind's layout hasn't (a second Viewport,
                 // say) is made again.
-                Document& made = CreateShowcaseDocument(*set, document.name, document.extension, document.kind);
-                DockingLayout& layout = made.layout;
-                (void)RestoreDocumentLayout(made, document, [this, &layout](std::string_view key) -> std::optional<ID> {
+                docking::Document& made = CreateShowcaseDocument(*set, document.name, document.extension, document.kind);
+                docking::DockingLayout& layout = made.layout;
+                (void)docking::RestoreDocumentLayout(*this, dockingContext, made, document, [this, &layout](std::string_view key) -> std::optional<ID> {
                     return CreateShowcasePanel(layout, key); });
                 if (document.name.starts_with("Untitled "))
                     showcase.untitledCount = std::max(showcase.untitledCount, std::atoi(document.name.c_str() + 9));
@@ -1946,7 +1953,7 @@ namespace tachyon
         }
 
         // --panel and --float: in the Forest document, where it is.
-        Document* forest = nullptr;
+        docking::Document* forest = nullptr;
         for (const auto& document : showcase.documents.documents)
             if (document->name == "Forest") forest = document.get();
         for (const auto& window : showcase.documentWindows)
@@ -1954,10 +1961,10 @@ namespace tachyon
                 if (document->name == "Forest") forest = document.get();
         if (!forest)
             return;
-        DockingLayout& dock = forest->layout;
+        docking::DockingLayout& dock = forest->layout;
 
         // --panel: bring that panel to the front of its tab group.
-        auto selectStartPanel = [this, &dock](auto& self, DockNode* node) -> void {
+        auto selectStartPanel = [this, &dock](auto& self, docking::DockNode* node) -> void {
             if (!node) return;
             for (size_t t = 0; t < node->panelIds.size(); ++t)
             {
@@ -1978,7 +1985,7 @@ namespace tachyon
             for (const auto& [id, panel] : dock.panels)
                 if (panel.title == title)
                 {
-                    (void)FloatPanel(dock, id, floatAt);
+                    (void)docking::FloatPanel(*this, dockingContext, dock, id, floatAt);
                     floatAt += int2{ styleManager.Px(40), styleManager.Px(40) };
                     break;
                 }
@@ -1988,26 +1995,26 @@ namespace tachyon
     void Application::ShowDemoToasts()
     {
         // Shown again: the last ones make way.
-        for (const ToastID toast : showcase.demoToasts)
-            DismissToast(*this, toast);
+        for (const dialogs::ToastID toast : showcase.demoToasts)
+            dialogs::DismissToast(*this, dialogContext, toast);
         showcase.demoToasts.clear();
         // Two older ones, folded into "+2 earlier" under the four shown.
-        showcase.demoToasts.push_back(ShowToast(*this, ToastDesc{ .severity = Severity::Success, .title = "Lightmaps baked", .body = "Forest.level · 6 atlases",
+        showcase.demoToasts.push_back(dialogs::ShowToast(*this, dialogContext, dialogs::ToastDesc{ .severity = dialogs::Severity::Success, .title = "Lightmaps baked", .body = "Forest.level · 6 atlases",
                              .age = 12.0f * 60.0f }));
-        showcase.demoToasts.push_back(ShowToast(*this, ToastDesc{ .severity = Severity::Info, .title = "Autosaved", .body = "Forest.level, Terrain.mat",
+        showcase.demoToasts.push_back(dialogs::ShowToast(*this, dialogContext, dialogs::ToastDesc{ .severity = dialogs::Severity::Info, .title = "Autosaved", .body = "Forest.level, Terrain.mat",
                              .age = 10.0f * 60.0f }));
-        showcase.demoToasts.push_back(ShowToast(*this, ToastDesc{ .severity = Severity::Success, .title = "Build succeeded", .body = "Windows x64 \u00B7 1 m 42 s",
+        showcase.demoToasts.push_back(dialogs::ShowToast(*this, dialogContext, dialogs::ToastDesc{ .severity = dialogs::Severity::Success, .title = "Build succeeded", .body = "Windows x64 \u00B7 1 m 42 s",
                              .actions = { { "Open folder", {} }, { "Run", {} } },
                              .age = 4.0f * 60.0f }));
-        showcase.demoToasts.push_back(ShowToast(*this, ToastDesc{ .severity = Severity::Error, .title = "Shader compile failed",
+        showcase.demoToasts.push_back(dialogs::ShowToast(*this, dialogContext, dialogs::ToastDesc{ .severity = dialogs::Severity::Error, .title = "Shader compile failed",
                              .body = "Terrain.shader:118 \u2014 undeclared identifier 'uv2'", .monospaceBody = true,
                              .actions = { { "Show log", {} }, { "Copy error", {} } },
                              .age = 2.0f * 60.0f }));
-        showcase.demoToasts.push_back(ShowToast(*this, ToastDesc{ .severity = Severity::Warning, .title = "3 textures exceed 4K", .body = "They will be downscaled on import.",
+        showcase.demoToasts.push_back(dialogs::ShowToast(*this, dialogContext, dialogs::ToastDesc{ .severity = dialogs::Severity::Warning, .title = "3 textures exceed 4K", .body = "They will be downscaled on import.",
                              .actions = { { "Review", {} }, { "Ignore", {} } },
                              .age = 60.0f }));
         showcase.uploadStart = guiStateManager.Interaction().GetFrameTime();
-        showcase.uploadToast = ShowToast(*this, ToastDesc{ .severity = Severity::Info, .title = "Uploading build",
+        showcase.uploadToast = dialogs::ShowToast(*this, dialogContext, dialogs::ToastDesc{ .severity = dialogs::Severity::Info, .title = "Uploading build",
                                                     .body = "build-0.8.3-win64.zip \u00B7 0%", .progress = 0.0f,
                                                     .actions = { { "Cancel", {} } }, .icon = showcase.uploadIcon });
         showcase.demoToasts.push_back(showcase.uploadToast);
@@ -2016,7 +2023,7 @@ namespace tachyon
     // The upload's progress, over about 20 s.
     void Application::UpdateDemoToasts()
     {
-        ToastDesc* upload = FindToast(*this, showcase.uploadToast);
+        dialogs::ToastDesc* upload = dialogs::FindToast(*this, dialogContext, showcase.uploadToast);
         if (!upload || !upload->progress)
             return;
         const float done = std::min(1.0f, (guiStateManager.Interaction().GetFrameTime() - showcase.uploadStart) / 20.0f);
@@ -2028,29 +2035,29 @@ namespace tachyon
             RequestRedrawIn(0.2f);   // the next percent, while it uploads
     }
 
-    void Application::SetUpDocuments(DocumentSet& documents)
+    void Application::SetUpDocuments(docking::DocumentSet& documents)
     {
-        DocumentSet* const set = &documents;
+        docking::DocumentSet* const set = &documents;
         // A tab group's "+": every kind of panel, added as a tab there.
-        documents.newTabMenu = [this](DockingLayout& layout, ID leafNodeID) {
+        documents.newTabMenu = [this](docking::DockingLayout& layout, ID leafNodeID) {
             static constexpr std::string_view kPanels[] = {
                 "Hierarchy", "Inspector", "Viewport", "NodeView", "StateMachine", "Files", "Log", "Timeline", "Curves",
                 "Profiler", "Settings", "Build", "Table", "TreeTable", "FrozenTable", "Reorderable", "Sketch", "BoxTest", "Misc" };
             for (const std::string_view title : kPanels)
                 MenuItem(title, [this, &layout, leafNodeID, title] {
-                    (void)AddPanelToLeaf(layout.root.get(), leafNodeID, CreateShowcasePanel(layout, title));
+                    (void)docking::AddPanelToLeaf(layout.root.get(), leafNodeID, CreateShowcasePanel(layout, title));
                 });
         };
         documents.onNew = [this, set] {
-            Document& created = CreateDocument(*set, std::format("Untitled {}", ++showcase.untitledCount),
+            docking::Document& created = docking::CreateDocument(*this, dockingContext, *set, std::format("Untitled {}", ++showcase.untitledCount),
                                                ".level", "level", showcase.documentLevelIcon);
-            const LayoutPreset* forType = showcase.layoutPresets.ForFileType(created.extension);
+            const docking::LayoutPreset* forType = showcase.layoutPresets.ForFileType(created.extension);
             if (!forType || !ApplyLayoutPreset(created, forType->name))
                 FillDocument(created, "Viewport", "Inspector");
             set->active = int(set->documents.size()) - 1;
         };
         // An unsaved document asks first; the dialog closes it (AskBeforeClosingDocument).
-        documents.onClose = [this, set](Document& document) {
+        documents.onClose = [this, set](docking::Document& document) {
             if (!document.dirty)
                 return true;
             showcase.closingDocument = &document;
@@ -2059,7 +2066,7 @@ namespace tachyon
         };
         // Dropped off every bar: a main window of its own, its top left a little up and left
         // of where the tab was dropped, so the tab lands near the cursor.
-        documents.onTearOff = [this](std::unique_ptr<Document> document, int2 at) {
+        documents.onTearOff = [this](std::unique_ptr<docking::Document> document, int2 at) {
             auto window = std::make_unique<DocumentWindow>();
             window->windowID      = idManager.CreateStaticID();
             window->documentsID   = idManager.CreateStaticID();
@@ -2080,7 +2087,7 @@ namespace tachyon
             bool open = !window.documents.documents.empty();
             if (open)
             {
-                const Document* document = window.documents.Active();
+                const docking::Document* document = window.documents.Active();
                 const std::string title = document ? document->name + document->extension + " - Test" : std::string("Test");
                 auto constraints = LayoutOverride::FixedSize(1200, 760);
                 if (!window.positioned)
@@ -2108,11 +2115,11 @@ namespace tachyon
                     TellOpenFailed(window.windowID);
                     AskBeforeDeleting(window.windowID);
                     AskLayoutName(window.documents);
-                    DocumentPanels(window.documents);
+                    docking::DocumentPanels(*this, dockingContext, window.documents);
                     RenderStatusBar();
-                    EmitFloatingDockWindows(window.documents);
+                    docking::EmitFloatingDockWindows(*this, dockingContext, window.documents);
                     if (!showcase.mainWindowOpen)
-                        Toasts(*this);   // in the first document window while the main one is closed
+                        dialogs::Toasts(*this, dialogContext);   // in the first document window while the main one is closed
                 }
                 EndWindow();
             }
@@ -2121,7 +2128,7 @@ namespace tachyon
                 ++i;
                 continue;
             }
-            DocumentSet* target = showcase.mainWindowOpen ? &showcase.documents : nullptr;
+            docking::DocumentSet* target = showcase.mainWindowOpen ? &showcase.documents : nullptr;
             for (size_t j = 0; j < showcase.documentWindows.size() && !target; ++j)
                 if (j != i) target = &showcase.documentWindows[j]->documents;
             while (!window.documents.documents.empty())
@@ -2132,7 +2139,7 @@ namespace tachyon
                     window.documents.documents.erase(window.documents.documents.begin());
                 }
                 else
-                    CloseDocument(window.documents, 0);
+                    docking::CloseDocument(*this, dockingContext, window.documents, 0);
             }
             idManager.ReleaseStaticID(window.windowID);
             idManager.ReleaseStaticID(window.documentsID);
@@ -2142,22 +2149,22 @@ namespace tachyon
 
     void Application::AskBeforeReloading(ID window)
     {
-        Document* const document = showcase.reloadDocument;
+        docking::Document* const document = showcase.reloadDocument;
         if (document == nullptr || window != showcase.reloadWindow)
             return;
-        const std::vector<Document*> unsaved = UnsavedDocuments();
+        const std::vector<docking::Document*> unsaved = UnsavedDocuments();
         if (std::find(unsaved.begin(), unsaved.end(), document) == unsaved.end())
         {
             showcase.reloadDocument = nullptr;   // closed or saved meanwhile
             return;
         }
-        static constexpr MessageButton kButtons[] = {
+        static constexpr dialogs::MessageButton kButtons[] = {
             { .label = "Keep mine" },
-            { .label = "Reload", .kind = MessageButtonKind::Primary },
+            { .label = "Reload", .kind = dialogs::MessageButtonKind::Primary },
         };
         const std::string title = std::format("Reload {}{}?", document->name, document->extension);
-        const int choice = MessageDialog(*this, showcase.reloadDialogID, MessageDialogDesc{
-            .icon = MessageIcon::Question, .title = title,
+        const int choice = dialogs::MessageDialog(*this, dialogContext, showcase.reloadDialogID, dialogs::MessageDialogDesc{
+            .icon = dialogs::MessageIcon::Question, .title = title,
             .message = "Reloading replaces the open version with the one on disk; its unsaved changes will be lost.",
             .buttons = kButtons, .defaultButton = 1, .cancelButton = 0 });
         if (choice == 1)
@@ -2174,13 +2181,13 @@ namespace tachyon
         if (showcase.openErrorFile.empty() || window != showcase.openErrorWindow)
             return;
         // Copy details copies them and leaves the error up; OK closes it.
-        static constexpr MessageButton kButtons[] = {
+        static constexpr dialogs::MessageButton kButtons[] = {
             { .label = "Copy details" },
-            { .label = "OK", .kind = MessageButtonKind::Primary },
+            { .label = "OK", .kind = dialogs::MessageButtonKind::Primary },
         };
         const std::string title = std::format("Couldn't open {}", showcase.openErrorFile);
-        const int choice = MessageDialog(*this, showcase.openErrorDialogID, MessageDialogDesc{
-            .icon = MessageIcon::Error, .title = title,
+        const int choice = dialogs::MessageDialog(*this, dialogContext, showcase.openErrorDialogID, dialogs::MessageDialogDesc{
+            .icon = dialogs::MessageIcon::Error, .title = title,
             .message = "It's a compiled shader, which the showcase has no reader for.",
             .buttons = kButtons, .defaultButton = 1, .cancelButton = 1, .details = showcase.openErrorDetails });
         if (choice == 0 && clipboard)
@@ -2189,9 +2196,9 @@ namespace tachyon
             showcase.openErrorFile.clear();
     }
 
-    void Application::AskBeforeClosingDocument(DocumentSet& set)
+    void Application::AskBeforeClosingDocument(docking::DocumentSet& set)
     {
-        Document* const document = showcase.closingDocument;
+        docking::Document* const document = showcase.closingDocument;
         if (!document || showcase.closingSet != &set)
             return;
         auto& documents = set.documents;
@@ -2201,19 +2208,19 @@ namespace tachyon
             showcase.closingDocument = nullptr;
             return;
         }
-        static constexpr MessageButton kButtons[] = {
-            { .label = "Discard", .kind = MessageButtonKind::Danger, .alignLeft = true },
+        static constexpr dialogs::MessageButton kButtons[] = {
+            { .label = "Discard", .kind = dialogs::MessageButtonKind::Danger, .alignLeft = true },
             { .label = "Cancel" },
-            { .label = "Save", .kind = MessageButtonKind::Primary },
+            { .label = "Save", .kind = dialogs::MessageButtonKind::Primary },
         };
         const std::string title = std::format("Close {}{}?", document->name, document->extension);
-        const int choice = MessageDialog(*this, showcase.closeDocumentDialogID, MessageDialogDesc{
-            .icon = MessageIcon::Warning, .title = title, .message = "It has unsaved changes. Closing it without saving discards them.",
+        const int choice = dialogs::MessageDialog(*this, dialogContext, showcase.closeDocumentDialogID, dialogs::MessageDialogDesc{
+            .icon = dialogs::MessageIcon::Warning, .title = title, .message = "It has unsaved changes. Closing it without saving discards them.",
             .buttons = kButtons, .defaultButton = 2, .cancelButton = 1 });
         if (choice == 2)
             SaveShowcaseDocument(*document);
         if (choice == 0 || choice == 2)
-            CloseDocument(set, int(it - documents.begin()));
+            docking::CloseDocument(*this, dockingContext, set, int(it - documents.begin()));
         if (choice >= 0)
             showcase.closingDocument = nullptr;
     }
@@ -2344,8 +2351,8 @@ namespace tachyon
         // The animation plays whichever of its panels shows, Timeline or Curves.
         if (!animationSeeded)
             SeedAnimation();
-        AdvanceTimeline(animation.playback,
-                        TimelineOptions{ .duration = animation.duration, .fps = animation.fps, .loopRange = animation.loopRange },
+        app_controls::AdvanceTimeline(animation.playback,
+                        app_controls::TimelineOptions{ .duration = animation.duration, .fps = animation.fps, .loopRange = animation.loopRange },
                         frameTime);
         // What runs at startup runs from the first frame; captures hold each at one moment.
         if (progress.startedAt < 0.0f)
@@ -2357,6 +2364,9 @@ namespace tachyon
         if (!m_captureDir.empty())
         {
             RenderCapture();
+            dialogs::EndGUI(*this, dialogContext);
+            color::EndGUI(*this, colorContext);
+            views::EndGUI(*this, viewsContext);
             return;
         }
         auto&& sizeConstraints = LayoutOverride::FixedSize(1700, 900);
@@ -2371,7 +2381,7 @@ namespace tachyon
             if (showcase.mainWindowOpen)
             {
                 // The window's title names the active document.
-                const Document* document = showcase.documents.Active();
+                const docking::Document* document = showcase.documents.Active();
                 const std::string windowTitle = document ? document->name + document->extension + " - Test" : std::string("Test");
                 if (BeginWindow(showcase.windowLayoutID2, windowTitle, theme.mainWindowStyleRef, std::move(sizeConstraints.Centered()),
                                 ElementFlags::WindowUserControlled | ElementFlags::WindowIsCentered | ElementFlags::WindowCustomTitleBar
@@ -2394,17 +2404,17 @@ namespace tachyon
                     TellOpenFailed(showcase.windowLayoutID2);
                     AskBeforeDeleting(showcase.windowLayoutID2);
                     AskLayoutName(showcase.documents);
-                    DocumentPanels(showcase.documents);
+                    docking::DocumentPanels(*this, dockingContext, showcase.documents);
 
                     RenderStatusBar();
 
                     // Must be emitted inside the main window's scope so main becomes
                     // their OS owner; otherwise SDL's hidden helper owns them and they
                     // die when it is torn down. The other windows emit their documents' own.
-                    EmitFloatingDockWindows(showcase.documents);
+                    docking::EmitFloatingDockWindows(*this, dockingContext, showcase.documents);
                     EmitViewportFloatingToolbars();
                     UpdateDemoToasts();
-                    Toasts(*this);
+                    dialogs::Toasts(*this, dialogContext);
                 } else
                 {
                     // BeginWindow returned false - window is closing
@@ -2414,5 +2424,8 @@ namespace tachyon
             }
         }
         RenderDocumentWindows();
+        dialogs::EndGUI(*this, dialogContext);
+        color::EndGUI(*this, colorContext);
+        views::EndGUI(*this, viewsContext);
     }
 }

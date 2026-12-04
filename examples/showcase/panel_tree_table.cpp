@@ -1,5 +1,7 @@
 #include "application.h"
-#include <gui_controls/gui_tree_utils.h>
+#include <gui_views/gui_tree_utils.h>
+#include <gui_views/gui_views.h>
+#include <gui_docking/gui_docking.h>
 
 #include <algorithm>
 #include <array>
@@ -17,7 +19,7 @@
 // `visibleIdx` maps visible row -> flat row and its size is the row count.
 //
 // `skipCount` / `ancestorLineMask` / `isLastSibling` are derived from `depth`
-// by TreeUtils::RebuildTreeIndex after adding or removing rows; toggling
+// by views::TreeUtils::RebuildTreeIndex after adding or removing rows; toggling
 // `isOpen` needs no rebuild.
 //
 
@@ -39,11 +41,11 @@ namespace tachyon
     {
         IDManager*                      ids = nullptr;   // the rows' static IDs come from it, and go back to it
         std::vector<TreeRow>            rows;
-        TableState                      state;
+        views::TableState                      state;
         MultiSelectState                multiSelect;
         ItemDragDropConfig              dragDrop;        // payload: the flat row index
         std::vector<int>                visibleIdx;      // visible row -> flat row, rebuilt each frame
-        std::vector<VirtualTableColumn> columns;
+        std::vector<views::VirtualTableColumn> columns;
         // A moved row's new flat index, selected after the next VirtualTable call (which
         // allocates the row IDs).
         int                             pendingSelectFlatIdx = -1;
@@ -56,7 +58,7 @@ namespace tachyon
         }
     };
 
-    ID Application::CreateTreeTablePanel(std::unordered_map<ID, Panel>& panels, std::string title)
+    ID Application::CreateTreeTablePanel(std::unordered_map<ID, docking::Panel>& panels, std::string title)
     {
         auto panel = std::make_shared<TreeTablePanel>();
         TreeTablePanel* const self = panel.get();
@@ -104,7 +106,7 @@ namespace tachyon
         add("README.md",        1, false, false,   "8 KB",  "Text",     showcase.heartIcon);
         add("CHANGELOG.md",     1, false, false,   "3 KB",  "Text",     showcase.heartIcon);
 
-        TreeUtils::RebuildTreeIndex(self->rows);
+        views::TreeUtils::RebuildTreeIndex(self->rows);
 
         self->state.multiSelect = &self->multiSelect;
 
@@ -127,9 +129,9 @@ namespace tachyon
             if (targetVis < 0 || targetVis >= int(v.size())) return;
             const int srcDs = static_cast<int>(srcPayload);
             const int dstDs = v[targetVis];
-            const int newFlatIdx = TreeUtils::ReorderTreeRow(self->rows, srcDs, dstDs, pos);
+            const int newFlatIdx = views::TreeUtils::ReorderTreeRow(self->rows, srcDs, dstDs, pos);
             if (newFlatIdx < 0) return;
-            TreeUtils::RebuildTreeIndex(self->rows);
+            views::TreeUtils::RebuildTreeIndex(self->rows);
             // Deferred: the matching sub-range rowID needs the
             // row IDs VirtualTable allocates next frame.
             self->pendingSelectFlatIdx       = newFlatIdx;
@@ -153,7 +155,7 @@ namespace tachyon
                     TreeRow& r = self->rows[size_t(v[size_t(rowIdx)])];
                     // Arrow follows actual descendants, not `hasChildren`.
                     const bool branch = (r.skipCount > 0);
-                    TreeCell(r.name, r.depth,
+                    views::TreeCell(*this, viewsContext, r.name, r.depth,
                              branch ? &r.isOpen : nullptr,
                              r.icon,
                              r.ancestorLineMask,
@@ -166,7 +168,7 @@ namespace tachyon
                 [this, self](int rowIdx) {
                     auto& v = self->visibleIdx;
                     if (rowIdx < 0 || rowIdx >= int(v.size())) return;
-                    Cell(self->rows[size_t(v[size_t(rowIdx)])].size);
+                    views::Cell(*this, viewsContext, self->rows[size_t(v[size_t(rowIdx)])].size);
                 }
             },
             {
@@ -174,11 +176,11 @@ namespace tachyon
                 [this, self](int rowIdx) {
                     auto& v = self->visibleIdx;
                     if (rowIdx < 0 || rowIdx >= int(v.size())) return;
-                    Cell(self->rows[size_t(v[size_t(rowIdx)])].type);
+                    views::Cell(*this, viewsContext, self->rows[size_t(v[size_t(rowIdx)])].type);
                 }
             }
         };
-        return CreatePanel(panels, std::move(title), showcase.panelMiscIcon, [this, panel] { RenderTreeTablePanel(*panel); });
+        return docking::CreatePanel(*this, dockingContext, panels, std::move(title), showcase.panelMiscIcon, [this, panel] { RenderTreeTablePanel(*panel); });
     }
 
     void Application::RenderTreeTablePanel(TreeTablePanel& panel)
@@ -200,10 +202,10 @@ namespace tachyon
         // Left/Right arrow navigation.
         SelectionModeSwitch(panel.state.selectionMode);
 
-        std::span<VirtualTableColumn> columnSpan(panel.columns.data(), panel.columns.size());
-        VirtualTable(idManager.AllocateDynamicID("treeTable"),
+        std::span<views::VirtualTableColumn> columnSpan(panel.columns.data(), panel.columns.size());
+        views::VirtualTable(*this, viewsContext, idManager.AllocateDynamicID("treeTable"),
                      panel.state, columnSpan,
-                     int(visibleIdx.size()), 0, theme.tableStyleRef,
+                     int(visibleIdx.size()), 0, views::GetStyles(*this, viewsContext).tableStyleRef,
                      LayoutOverride{}.Width(520).Height(400).BreakBefore());
 
         // Apply a pending post-drop selection now that VirtualTable has set

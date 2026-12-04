@@ -2,6 +2,8 @@
 #include <gui_dialogs/gui_dialogs.h>
 
 #include <gui_core/diagnostics/gui_logging.h>
+#include <gui_color/gui_color.h>
+#include <gui_docking/gui_docking.h>
 
 #include <algorithm>
 #include <array>
@@ -260,9 +262,9 @@ namespace tachyon
                 bool match = false;
                 switch (target)
                 {
-                    case CaptureTarget::ColorSwatch:    match = element.styleRef == theme.colorSwatchStyleRef; break;
-                    case CaptureTarget::GradientSwatch: match = element.styleRef == theme.gradientSwatchStyleRef; break;
-                    case CaptureTarget::TasksPill:      match = element.styleRef == GetDialogStyles(*this).tasksPillStyleRef; break;
+                    case CaptureTarget::ColorSwatch:    match = element.styleRef == color::GetStyles(*this, colorContext).colorSwatchStyleRef; break;
+                    case CaptureTarget::GradientSwatch: match = element.styleRef == color::GetStyles(*this, colorContext).gradientSwatchStyleRef; break;
+                    case CaptureTarget::TasksPill:      match = element.styleRef == dialogs::GetStyles(*this, dialogContext).tasksPillStyleRef; break;
                     case CaptureTarget::Invalid:        match = element.eventHandler && (element.state & ElementState::Invalid) != ElementState::None; break;
                     case CaptureTarget::DockButton:
                     case CaptureTarget::Text:
@@ -387,9 +389,9 @@ namespace tachyon
             c.documents.active = 0;
         }
         RenderMainMenu(c.windowID, c.documentsID, c.documents, /*withSearch*/ false);
-        DocumentPanels(c.documents);
+        docking::DocumentPanels(*this, dockingContext, c.documents);
         RenderStatusBar();
-        EmitFloatingDockWindows(c.documents);
+        docking::EmitFloatingDockWindows(*this, dockingContext, c.documents);
     }
 
     bool Application::CaptureReadPixels(IntRect& rect, std::vector<uint8_t>& bgra)
@@ -466,7 +468,7 @@ namespace tachyon
         }
         else if (which == "Reload")
         {
-            for (const std::unique_ptr<Document>& document : showcase.documents.documents)
+            for (const std::unique_ptr<docking::Document>& document : showcase.documents.documents)
                 if (document->dirty)
                 {
                     showcase.reloadDocument = document.get();
@@ -506,7 +508,7 @@ namespace tachyon
         if (shot.scene == CaptureScene::Panel && c.panelID == ID::Invalid())
         {
             c.panelID = CreateShowcasePanel(c.layout, shot.panel);
-            if (Panel& panel = c.layout.panels[c.panelID]; panel.onEnable)
+            if (docking::Panel& panel = c.layout.panels[c.panelID]; panel.onEnable)
                 panel.onEnable();
         }
         if (shot.scene == CaptureScene::Main && !showcase.dockInitialized)
@@ -527,12 +529,12 @@ namespace tachyon
             if (shot.act == CaptureAct::Dialog)
                 CaptureOpenDialog(shot.text, c.windowID);
             if (shot.act == CaptureAct::Float)
-                if (Document* document = c.documents.Active())
+                if (docking::Document* document = c.documents.Active())
                     for (const auto& [panelID, panel] : document->layout.panels)
                         if (panel.title != "Viewport")
                         {
                             const int2 at = windowManager->GetWindowRect(c.windowID).position + int2{ styleManager.Px(700), styleManager.Px(160) };
-                            if (!FloatPanel(document->layout, panelID, at))
+                            if (!docking::FloatPanel(*this, dockingContext, document->layout, panelID, at))
                                 TACHYON_LOG_ERROR(kLogCapture, "{}: couldn't float {}", shot.name, panel.title);
                             break;
                         }
@@ -585,21 +587,21 @@ namespace tachyon
                 AskBeforeDeleting(c.windowID);
                 TellOpenFailed(c.windowID);
                 AskBeforeReloading(c.windowID);
-                DocumentPanels(showcase.documents);
+                docking::DocumentPanels(*this, dockingContext, showcase.documents);
                 RenderStatusBar();
                 if (shot.act == CaptureAct::Toasts)
                 {
                     UpdateDemoToasts();
-                    Toasts(*this);
+                    dialogs::Toasts(*this, dialogContext);
                 }
             }
             else if (shot.scene == CaptureScene::Document)
                 CaptureDocumentWindow();
-            else if (BeginArea(c.areaID, theme.dockContentStyleRef, LayoutOverride{}.FlexGrow(1)))
+            else if (BeginArea(c.areaID, docking::GetStyles(*this, dockingContext).dockContentStyleRef, LayoutOverride{}.FlexGrow(1)))
             {
                 if (shot.scene == CaptureScene::States)
                     CaptureStatesBoard();
-                else if (const Panel& panel = c.layout.panels[c.panelID]; panel.onPanelGUI)
+                else if (const docking::Panel& panel = c.layout.panels[c.panelID]; panel.onPanelGUI)
                     panel.onPanelGUI();
                 EndArea();
             }
@@ -610,9 +612,9 @@ namespace tachyon
         auto nextShot = [&] {
             // A panel docked again is the tab shown where it lands: the first tabs, as before.
             if (shot.act == CaptureAct::Float)
-                if (Document* document = c.documents.Active())
+                if (docking::Document* document = c.documents.Active())
                 {
-                    auto first = [](auto& self, DockNode* node) -> void {
+                    auto first = [](auto& self, docking::DockNode* node) -> void {
                         if (node == nullptr) return;
                         node->selectedTab = 0;
                         self(self, node->first.get());
@@ -631,9 +633,9 @@ namespace tachyon
             if (c.panelID != ID::Invalid())
             {
                 // Hidden, as it was shown, by hand; then closed for good, its ID with it.
-                if (Panel& panel = c.layout.panels[c.panelID]; panel.onDisable)
+                if (docking::Panel& panel = c.layout.panels[c.panelID]; panel.onDisable)
                     panel.onDisable();
-                ClosePanel(c.layout, c.panelID);
+                docking::ClosePanel(*this, dockingContext, c.layout, c.panelID);
                 c.panelID = ID::Invalid();
             }
             c.frames = 0;

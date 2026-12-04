@@ -1,6 +1,8 @@
 #include "application.h"
 #include <gui_dialogs/gui_dialogs.h>
-#include <gui_controls/gui_tree_utils.h>
+#include <gui_views/gui_tree_utils.h>
+#include <gui_views/gui_views.h>
+#include <gui_docking/gui_docking.h>
 
 #include <algorithm>
 #include <format>
@@ -11,7 +13,7 @@
 
 //
 // This file is for testing and prototyping the VirtualTreeView control.
-// Data is a flat std::vector<TreeViewRow> with a depth field; reorders call
+// Data is a flat std::vector<views::TreeViewRow> with a depth field; reorders call
 // RebuildTreeViewIndex to refresh the derived fields.
 //
 
@@ -35,11 +37,11 @@ namespace tachyon
         ~HierarchyScene()
         {
             if (ids)
-                for (const tachyon::TreeViewRow& row : treeRows)
+                for (const tachyon::views::TreeViewRow& row : treeRows)
                     ids->ReleaseStaticID(row.id);
         }
 
-        std::vector<tachyon::TreeViewRow> treeRows;
+        std::vector<tachyon::views::TreeViewRow> treeRows;
         std::string                       renameBuffer; // TreeCell rename scratch
         std::vector<tachyon::ID>          startOpen;    // the rows a new panel opens
         // Raised by each change to the rows: a panel showing a filtered copy makes it again.
@@ -62,7 +64,7 @@ namespace tachyon
         // After rows were added, removed or moved.
         void RowsChanged()
         {
-            GUIApplication::RebuildTreeViewIndex(treeRows);
+            views::RebuildTreeViewIndex(treeRows);
             RebuildHierarchyIdToFlat();
             ++revision;
         }
@@ -151,15 +153,15 @@ namespace tachyon
         tachyon::ID windowID = tachyon::ID::Invalid();   // the window it was last built in, which asks about it
 
         std::vector<int>                  treeVisibleIdx;
-        tachyon::TableState               treeViewState;
+        tachyon::views::TableState               treeViewState;
         tachyon::MultiSelectState         treeMultiSelect;
 
         // Search: a filtered copy of the scene's rows (matches plus ancestors, forced open),
         // rebuilt when the query or the rows change. Rendered with its own state, no
         // drag-drop or rename.
-        std::vector<tachyon::TreeViewRow> filteredRows;
+        std::vector<tachyon::views::TreeViewRow> filteredRows;
         std::vector<int>                  filteredVisibleIdx;
-        tachyon::TableState               filteredState;
+        tachyon::views::TableState               filteredState;
         tachyon::MultiSelectState         filteredMultiSelect;
         std::string                       hierarchySearch;
         bool                              filterDirty = true;
@@ -173,9 +175,9 @@ namespace tachyon
 
         // The tree on show: the filtered copy while searching. Both carry the nodes' IDs.
         bool Searching() const { return !hierarchySearch.empty(); }
-        std::vector<tachyon::TreeViewRow>& ShownRows()       { return Searching() ? filteredRows : scene->treeRows; }
+        std::vector<tachyon::views::TreeViewRow>& ShownRows()       { return Searching() ? filteredRows : scene->treeRows; }
         std::vector<int>&                  ShownVisibleIdx() { return Searching() ? filteredVisibleIdx : treeVisibleIdx; }
-        tachyon::TableState&               ShownState()      { return Searching() ? filteredState : treeViewState; }
+        tachyon::views::TableState&               ShownState()      { return Searching() ? filteredState : treeViewState; }
 
         // The node a shown row stands for; Invalid when the row isn't one of this frame's.
         tachyon::ID NodeAtRow(int row)
@@ -187,7 +189,7 @@ namespace tachyon
 
         bool RowIsSelected(int row)
         {
-            tachyon::TableState& state = ShownState();
+            tachyon::views::TableState& state = ShownState();
             const tachyon::ID rowID = state.RowIDInRange(row);
             if (rowID == tachyon::ID::Invalid()) return false;
             return state.multiSelect ? state.multiSelect->selectedIDs.contains(rowID) : state.selectedRowID == rowID;
@@ -196,7 +198,7 @@ namespace tachyon
         // The nodes selected in the shown tree.
         std::vector<tachyon::ID> SelectedNodes()
         {
-            tachyon::TableState& state = ShownState();
+            tachyon::views::TableState& state = ShownState();
             std::vector<tachyon::ID> nodes;
             auto add = [&](tachyon::ID rowID) {
                 if (rowID.GetMode() != tachyon::IDMode::SubRange) return;
@@ -214,7 +216,7 @@ namespace tachyon
 
         void ClearSelection()
         {
-            for (tachyon::TableState* state : { &treeViewState, &filteredState })
+            for (tachyon::views::TableState* state : { &treeViewState, &filteredState })
             {
                 state->selectedRowID = tachyon::ID::Invalid();
                 if (state->multiSelect)
@@ -237,9 +239,9 @@ namespace tachyon
         // Selects `node` in the shown tree if it's one of its rows this frame.
         bool SelectNode(tachyon::ID node)
         {
-            tachyon::TableState& state = ShownState();
+            tachyon::views::TableState& state = ShownState();
             const std::vector<int>& visibleIdx = ShownVisibleIdx();
-            const std::vector<tachyon::TreeViewRow>& rows = ShownRows();
+            const std::vector<tachyon::views::TreeViewRow>& rows = ShownRows();
             if (state.RowIDInRange(0) == tachyon::ID::Invalid()) return false;
             for (int row = 0; row < int(visibleIdx.size()); ++row)
             {
@@ -258,11 +260,11 @@ namespace tachyon
         }
     };
 
-    ID Application::CreateHierarchyPanel(std::unordered_map<ID, Panel>& panels, std::string title)
+    ID Application::CreateHierarchyPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title)
     {
         auto panel = std::make_shared<HierarchyPanel>();
         panel->self = panel;
-        const ID id = CreatePanel(panels, std::move(title), showcase.panelHierarchyIcon,
+        const ID id = docking::CreatePanel(*this, dockingContext, panels, std::move(title), showcase.panelHierarchyIcon,
                                   [this, panel] {
                                       RenderHierarchyPanel(*panel);
                                       if (panel->treeHasFocus) focusedHierarchy = panel;
@@ -284,7 +286,7 @@ namespace tachyon
             { "Folder", showcase.treeFolderIcon } };
         for (const auto& [name, icon] : kinds)
             MenuItem({ icon, name }, [this, &p, name, icon, parent] {
-                TreeViewRow row{};
+                views::TreeViewRow row{};
                 row.id           = idManager.CreateStaticID();
                 row.name         = name;
                 row.icon         = icon;
@@ -294,7 +296,7 @@ namespace tachyon
                 auto it = scene.idToFlat.find(parent);
                 if (it != scene.idToFlat.end())
                 {
-                    const TreeViewRow& under = scene.treeRows[it->second];
+                    const views::TreeViewRow& under = scene.treeRows[it->second];
                     p.treeViewState.openRows.insert(under.id);
                     row.depth = under.depth + 1;
                     at        = size_t(it->second + under.skipCount + 1);
@@ -347,15 +349,15 @@ namespace tachyon
         const size_t count = showcase.deleteNodes.size();
         const std::string title = std::format("Delete {} objects?", count);
         const std::string label = std::format("Delete {} objects", count);
-        const MessageButton buttons[] = {
+        const dialogs::MessageButton buttons[] = {
             { .label = "Cancel" },
-            { .label = label, .kind = MessageButtonKind::Danger },
+            { .label = label, .kind = dialogs::MessageButtonKind::Danger },
         };
-        std::vector<MessageDialogItem> items;
+        std::vector<dialogs::MessageDialogItem> items;
         for (const std::string& name : showcase.deleteNames)
             items.push_back({ .name = name });
-        const int choice = MessageDialog(*this, showcase.deleteDialogID, MessageDialogDesc{
-            .icon = MessageIcon::Warning, .title = title,
+        const int choice = dialogs::MessageDialog(*this, dialogContext, showcase.deleteDialogID, dialogs::MessageDialogDesc{
+            .icon = dialogs::MessageIcon::Warning, .title = title,
             .message = "They're removed from the scene, with everything under them. This can't be undone.",
             .buttons = buttons, .defaultButton = 0, .cancelButton = 0, .items = items, .dontAskAgain = &showcase.deleteDontAsk });
         if (choice == 1 && p)
@@ -381,7 +383,7 @@ namespace tachyon
 
             // ---- Dataset ------------------------------------------------------
             auto add = [&](const char* name, int depth, IconID icon, bool isOpen) {
-                TreeViewRow r{};
+                views::TreeViewRow r{};
                 r.id     = idManager.CreateStaticID();
                 r.name   = name;
                 r.depth  = depth;
@@ -438,12 +440,12 @@ namespace tachyon
             if (visual.sourceID.GetMode() != tachyon::IDMode::SubRange) return;
             const int visIdx = static_cast<int>(visual.sourceID.value.subRangeParts.index);
             if (visIdx < 0 || visIdx >= int(p.treeVisibleIdx.size())) return;
-            const std::vector<TreeViewRow>& rows = p.scene->treeRows;
+            const std::vector<views::TreeViewRow>& rows = p.scene->treeRows;
             const int flatIdx = p.treeVisibleIdx[visIdx];
             if (flatIdx < 0 || flatIdx >= int(rows.size())) return;
             const IconID icon = rows[flatIdx].icon != IconID::Invalid
                 ? rows[flatIdx].icon : showcase.circleIcon;
-            const int2 size{ theme.treeTableIconSize, theme.treeTableIconSize };
+            const int2 size{ views::GetStyles(*this, viewsContext).treeTableIconSize, views::GetStyles(*this, viewsContext).treeTableIconSize };
             if (BeginCursorGhostWindow(showcase.dragGhostWindowID, visual.screenPos, size))
                 AddGhostIcon(icon, size);
             EndGhostWindow();
@@ -458,7 +460,7 @@ namespace tachyon
             const int dstDs = p.treeVisibleIdx[targetVis];
             HierarchyScene& scene = *p.scene;
             const tachyon::ID target = dstDs >= 0 && dstDs < int(scene.treeRows.size()) ? scene.treeRows[size_t(dstDs)].id : tachyon::ID::Invalid();
-            const int newFlatIdx = TreeUtils::ReorderTreeRow(scene.treeRows, srcDs, dstDs, pos);
+            const int newFlatIdx = views::TreeUtils::ReorderTreeRow(scene.treeRows, srcDs, dstDs, pos);
             if (newFlatIdx < 0) return;
             if (pos == TreeDropPosition::Inside || pos == TreeDropPosition::InsideLast)
                 p.treeViewState.openRows.insert(target);   // it shows what went into it
@@ -493,7 +495,7 @@ namespace tachyon
         // forced open so matches under collapsed parents show. Depths are
         // preserved, so the copy is a valid forest for RebuildTreeViewIndex.
         // Rows added, removed or moved, here or in another Hierarchy, make the copy again.
-        const std::vector<TreeViewRow>& sceneRows = p.scene->treeRows;
+        const std::vector<views::TreeViewRow>& sceneRows = p.scene->treeRows;
         if (p.seenRevision != p.scene->revision)
         {
             p.seenRevision = p.scene->revision;
@@ -515,13 +517,13 @@ namespace tachyon
             for (int i = 0; i < int(sceneRows.size()); ++i)
             {
                 if (!keep[i]) continue;
-                TreeViewRow r  = sceneRows[i];
+                views::TreeViewRow r  = sceneRows[i];
                 r.renameBuffer = nullptr; // copies don't write back - no rename
                 p.filteredRows.push_back(std::move(r));
             }
-            RebuildTreeViewIndex(p.filteredRows);
+            views::RebuildTreeViewIndex(p.filteredRows);
             p.filteredState.openRows.clear();
-            for (const TreeViewRow& r : p.filteredRows)
+            for (const views::TreeViewRow& r : p.filteredRows)
                 p.filteredState.openRows.insert(r.id);
             p.filteredState.multiSelect = &p.filteredMultiSelect;
             // A new copy: its rows aren't the old one's, so nothing of its selection carries over.
@@ -541,13 +543,13 @@ namespace tachyon
         // to add the leading column. Neither column has a sizer, so the on-stack
         // `cols` array needn't outlive the VirtualTable call.
         auto renderTree = [&](tachyon::ID id,
-                              std::vector<TreeViewRow>& rows,
+                              std::vector<views::TreeViewRow>& rows,
                               std::vector<int>& visibleIdx,
-                              TableState& state)
+                              views::TableState& state)
         {
-            WalkTreeViewVisibility(rows, visibleIdx, state);   // a collapse keeps the selection on its nodes
+            views::WalkTreeViewVisibility(rows, visibleIdx, state);   // a collapse keeps the selection on its nodes
             bool anyExpandable = false;
-            for (TreeViewRow& r : rows)
+            for (views::TreeViewRow& r : rows)
             {
                 if (r.HasChildren()) anyExpandable = true;
                 if (r.icon == showcase.treeFolderOpenIcon || r.icon == showcase.treeFolderIcon)
@@ -559,13 +561,13 @@ namespace tachyon
             const bool  propsLoading = sinceStart < ProgressDemos::kPropsLoadSecs;
             const bool  streaming    = sinceStart < ProgressDemos::kTerrainStreamSecs;
 
-            VirtualTableColumn cols[3];
+            views::VirtualTableColumn cols[3];
 
             // Col 0 - visibility toggle. Shows the "on" eye only on hover (so
             // a fully-visible tree shows no icons); "off"/"mixed" show always.
-            cols[0].column = TableColumn{ .header = {},
+            cols[0].column = views::TableColumn{ .header = {},
                 .initialWidth = kVizColWidth, .minWidth = kVizColWidth,
-                .maxWidth = kVizColWidth, .sizing = ColumnSizing::Fixed,
+                .maxWidth = kVizColWidth, .sizing = views::ColumnSizing::Fixed,
                 .interactiveContent = true };
             cols[0].generateCell = [this, &p, &rows, &visibleIdx, &state, eyeHeight](int rowIdx)
             {
@@ -573,7 +575,7 @@ namespace tachyon
                 const tachyon::ID nodeId = rows[visibleIdx[rowIdx]].id;
                 const tachyon::ID rowID  = state.RowIDInRange(rowIdx);
                 const HierarchyScene::VizAgg agg = p.scene->HierComputeAgg(nodeId);
-                Cell([this, &p, nodeId, rowID, agg, eyeHeight]()
+                views::Cell(*this, viewsContext, [this, &p, nodeId, rowID, agg, eyeHeight]()
                 {
                     // The column is interactiveContent, so the table makes this cell part of
                     // the row: hovering the eye highlights the row, and the eye keeps its own
@@ -643,31 +645,31 @@ namespace tachyon
             };
 
             // Col 1 - the tree (mirrors VirtualTreeView's single column).
-            cols[1].column = TableColumn{ .header = {} };
+            cols[1].column = views::TableColumn{ .header = {} };
             cols[1].generateCell = [this, &p, &rows, &visibleIdx, &state, anyExpandable, propsLoading](int rowIdx)
             {
                 if (rowIdx < 0 || rowIdx >= int(visibleIdx.size())) return;
                 const size_t flat = size_t(visibleIdx[rowIdx]);
-                TreeViewRow& r = rows[flat];
+                views::TreeViewRow& r = rows[flat];
                 // A row still loading: a placeholder where its icon and name will be, indented as
                 // its row will be.
                 if (propsLoading && p.scene->loadingRows.contains(r.id))
                 {
-                    const int32_t indent = r.depth * theme.treeTableIndent + (anyExpandable ? theme.treeTableExpanderWidth : 0);
+                    const int32_t indent = r.depth * views::GetStyles(*this, viewsContext).treeTableIndent + (anyExpandable ? views::GetStyles(*this, viewsContext).treeTableExpanderWidth : 0);
                     const int32_t width  = styleManager.Px(70 + int((r.id.Value() * 37u) % 60u));
-                    Cell([this, indent, width] {
+                    views::Cell(*this, viewsContext, [this, indent, width] {
                         BeginHorizontal(idManager.AllocateDynamicID("loadingRow"), hierarchySkeletonRowStyleRef,
                                         LayoutOverride{}.FlexGrow(1));
                         RegisterElement(Element{ .id = idManager.AllocateDynamicID("indent"), .styleRef = theme.emptyHorzStyleRef },
                                         LayoutOverride::Auto().Width(Pixels{ indent }).NoShrink());
-                        Skeleton(*this, idManager.AllocateDynamicID("icon"), LayoutOverride::Auto().Size(Pixels{ styleManager.Px(13) }, Pixels{ styleManager.Px(13) }));
-                        Skeleton(*this, idManager.AllocateDynamicID("name"), LayoutOverride::Auto().Width(Pixels{ width }).Height(Pixels{ styleManager.Px(8) }));
+                        dialogs::Skeleton(*this, dialogContext, idManager.AllocateDynamicID("icon"), LayoutOverride::Auto().Size(Pixels{ styleManager.Px(13) }, Pixels{ styleManager.Px(13) }));
+                        dialogs::Skeleton(*this, dialogContext, idManager.AllocateDynamicID("name"), LayoutOverride::Auto().Width(Pixels{ width }).Height(Pixels{ styleManager.Px(8) }));
                         EndHorizontal();
                     });
                     return;
                 }
-                TreeCell(r.name, r.depth,
-                         TreeViewOpenRef(rows, flat, state),
+                views::TreeCell(*this, viewsContext, r.name, r.depth,
+                         views::TreeViewOpenRef(rows, flat, state),
                          r.icon, r.ancestorLineMask, r.isLastSibling,
                          r.renameBuffer, anyExpandable);
             };
@@ -678,7 +680,7 @@ namespace tachyon
             state.showHeaders      = false;
             state.columnSeparators = false;   // the eye column reads as part of the row
             state.cellStyle        = hierarchyVizCellStyleRef;
-            state.rowStyle         = theme.listRowStyleRef;   // rounded, no stripes
+            state.rowStyle         = views::GetStyles(*this, viewsContext).listRowStyleRef;   // rounded, no stripes
             state.commandMode      = hierarchyMode;   // Delete
             // On a row: add under it, and delete it, or the whole selection when it's part of it.
             // Below the rows: add to the scene.
@@ -696,23 +698,23 @@ namespace tachyon
             // While something streams in, a column at the end says so on its row.
             // As wide as "streaming", its spinner and the room around them.
             const int32_t streamingWidth = textSystem->GetTextMeasurement(textSystem->RegisterText(
-                tachyon::ID::Invalid(), "streaming", GetDialogStyles(*this).taskProgressDetailStyleRef, tachyon::ElementState::None)).maxWidth
+                tachyon::ID::Invalid(), "streaming", dialogs::GetStyles(*this, dialogContext).taskProgressDetailStyleRef, tachyon::ElementState::None)).maxWidth
                 + styleManager.Px(12 + 6 + 8 + 4);
-            cols[2].column = TableColumn{ .header = {},
+            cols[2].column = views::TableColumn{ .header = {},
                 .initialWidth = streamingWidth, .minWidth = streamingWidth,
-                .maxWidth = streamingWidth, .sizing = ColumnSizing::Fixed };
+                .maxWidth = streamingWidth, .sizing = views::ColumnSizing::Fixed };
             cols[2].generateCell = [this, &p, &rows, &visibleIdx](int rowIdx)
             {
                 const bool here = rowIdx >= 0 && rowIdx < int(visibleIdx.size()) && rows[visibleIdx[rowIdx]].id == p.scene->streamingRow;
-                Cell([this, here] {
+                views::Cell(*this, viewsContext, [this, here] {
                     if (!here) return;
                     BeginHorizontal(idManager.AllocateDynamicID("streaming"), hierarchyStreamingStyleRef, LayoutOverride{}.FlexGrow(1));
-                    Text(idManager.AllocateDynamicID("streamingText"), "streaming", GetDialogStyles(*this).taskProgressDetailStyleRef);
-                    Spinner(*this, idManager.AllocateDynamicID("streamingSpinner"), SpinnerSize::Small);
+                    Text(idManager.AllocateDynamicID("streamingText"), "streaming", dialogs::GetStyles(*this, dialogContext).taskProgressDetailStyleRef);
+                    dialogs::Spinner(*this, dialogContext, idManager.AllocateDynamicID("streamingSpinner"), dialogs::SpinnerSize::Small);
                     EndHorizontal();
                 });
             };
-            VirtualTable(id, state, std::span<VirtualTableColumn>(cols, streaming ? 3 : 2),
+            views::VirtualTable(*this, viewsContext, id, state, std::span<views::VirtualTableColumn>(cols, streaming ? 3 : 2),
                          int(visibleIdx.size()), 0, hierarchyTableStyleRef,
                          tachyon::LayoutOverride::Auto().FlexGrow(1).MinHeight(0));
             p.treeHasFocus = guiStateManager.Interaction().IsFocusWithin(id);

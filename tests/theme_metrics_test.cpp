@@ -1,6 +1,9 @@
 // Theme metrics from the default theme that code relies on.
 
 #include <gtest/gtest.h>
+#include <gui_views/gui_views.h>
+#include <gui_nodes/gui_nodes.h>
+#include <gui_docking/gui_docking.h>
 
 #include "headless_gui_app.h"
 
@@ -34,10 +37,11 @@ namespace
     TEST(ThemeMetrics, ButtonIconsAreFourteenPixels)
     {
         HeadlessGUIApp app;
+        nodes::Context nodesContext;
         ASSERT_TRUE(app.Initialize());
         for (const StyleRef style : { app.theme.controls->button, app.theme.controls->toggle,
                                       app.theme.toolbarControls.button, app.theme.toolbarControls.toggle,
-                                      app.theme.nodeViewOverlayButtonStyleRef })
+                                      nodes::GetStyles(app, nodesContext).nodeViewOverlayButtonStyleRef })
             for (const ElementState state : { ElementState::None, ElementState::Hover, ElementState::Selected })
                 EXPECT_EQ(IconSize(app, style, state), app.styleManager.Px(14)) << int(state);
     }
@@ -46,14 +50,17 @@ namespace
     TEST(ThemeMetrics, DividersShareOneHoverColor)
     {
         HeadlessGUIApp app;
+        docking::Context dockingContext;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
+        docking::Install(app, dockingContext);
         auto hoverBackground = [&](StyleRef style) {
             const VisualBoxStyle* box = app.styleManager.GetVisualBoxStyle(style.visualBoxStyleIndex, ElementState::Hover);
             return box ? box->backgroundColorIndex : VisualColorStyleIndex{};
         };
-        const auto dock = hoverBackground(app.theme.dockSizerHorzStyleRef);
-        EXPECT_EQ(hoverBackground(app.theme.dockSizerVertStyleRef), dock);
-        EXPECT_EQ(hoverBackground(app.theme.tableSizerStyleRef), dock);
+        const auto dock = hoverBackground(docking::GetStyles(app, dockingContext).dockSizerHorzStyleRef);
+        EXPECT_EQ(hoverBackground(docking::GetStyles(app, dockingContext).dockSizerVertStyleRef), dock);
+        EXPECT_EQ(hoverBackground(views::GetStyles(app, viewsContext).tableSizerStyleRef), dock);
         const color4f divider = app.theme.GetColor("--divider-hover");
         EXPECT_GT(divider.a, 0.0f) << "the palette defines --divider-hover";
     }

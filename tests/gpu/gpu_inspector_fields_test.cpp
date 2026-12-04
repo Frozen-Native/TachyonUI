@@ -6,6 +6,8 @@
 #include <gtest/gtest.h>
 
 #include <gui_controls/gui_application_internal.h>
+#include <gui_curves/gui_curves.h>
+#include <gui_color/gui_color.h>
 
 #include "gpu_injected_input.h"
 
@@ -24,6 +26,8 @@ namespace
     class InspectorFieldsApp : public GUIApplicationInternals
     {
     public:
+        curves::Context curvesContext;
+        color::Context colorContext;
         ID windowID   = ID::Invalid();
         ID gradientID = ID::Invalid();
         ID curveID    = ID::Invalid();
@@ -31,7 +35,7 @@ namespace
         ID fadeID     = ID::Invalid();
         ID fadeInID   = ID::Invalid();
         GradientF gradient, fade, fadeIn;
-        CurveView curve, colors;
+        curves::CurveView curve, colors;
 
         void OnGUI() override
         {
@@ -44,11 +48,11 @@ namespace
                     field();
                     EndHorizontal();
                 };
-                row("gradientRow", [this] { GradientField(gradientID, gradient); });
-                row("fadeRow",     [this] { GradientField(fadeID, fade); });
-                row("fadeInRow",   [this] { GradientField(fadeInID, fadeIn); });
-                row("curveRow",    [this] { CurveField(curveID, curve); });
-                row("colorsRow",   [this] { CurveField(colorsID, colors); });
+                row("gradientRow", [this] { color::GradientField(*this, colorContext, gradientID, gradient); });
+                row("fadeRow",     [this] { color::GradientField(*this, colorContext, fadeID, fade); });
+                row("fadeInRow",   [this] { color::GradientField(*this, colorContext, fadeInID, fadeIn); });
+                row("curveRow",    [this] { curves::CurveField(*this, curvesContext, curveID, curve); });
+                row("colorsRow",   [this] { curves::CurveField(*this, curvesContext, colorsID, colors); });
             }
             EndWindow();
         }
@@ -79,9 +83,9 @@ namespace
             // One value, level at a half; and a color's R, G, B, all at 0.
             static constexpr float2 kHalf[] = { { 0.0f, 0.5f }, { 1.0f, 0.5f } };
             static constexpr float2 kZero[] = { { 0.0f, 0.0f }, { 1.0f, 0.0f } };
-            curve.channels = { CurveChannel{ .name = "Value", .curve = MakeCurve(kHalf) } };
-            for (CurveChannelColor c : { CurveChannelColor::Red, CurveChannelColor::Green, CurveChannelColor::Blue })
-                colors.channels.push_back(CurveChannel{ .name = "C", .color = c, .curve = MakeCurve(kZero) });
+            curve.channels = { curves::CurveChannel{ .name = "Value", .curve = curves::MakeCurve(kHalf) } };
+            for (curves::CurveChannelColor c : { curves::CurveChannelColor::Red, curves::CurveChannelColor::Green, curves::CurveChannelColor::Blue })
+                colors.channels.push_back(curves::CurveChannel{ .name = "C", .color = c, .curve = curves::MakeCurve(kZero) });
             SetRedrawMode(RedrawMode::Always);
             return true;
         }

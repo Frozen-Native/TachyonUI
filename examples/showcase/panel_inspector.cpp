@@ -2,6 +2,9 @@
 #include <gui_dialogs/gui_dialogs.h>
 
 #include <gui_core/diagnostics/gui_logging.h>
+#include <gui_curves/gui_curves.h>
+#include <gui_color/gui_color.h>
+#include <gui_docking/gui_docking.h>
 
 #include <algorithm>
 #include <memory>
@@ -37,8 +40,8 @@ namespace tachyon
         bool                      inspectorSectionOpen[SectionCount] = { true, true, true, true, true };
 
         // Its views of the demo curves and levels: its own zoom, selection and editor windows.
-        CurveViewState curve, colorCurves;
-        PlotViewState  levels;
+        curves::CurveViewState curve, colorCurves;
+        curves::PlotViewState  levels;
 
         // Its lists' and menus' static IDs, its own so another Inspector's don't share them.
         IDManager* ids = nullptr;
@@ -58,10 +61,10 @@ namespace tachyon
         }
     };
 
-    ID Application::CreateInspectorPanel(std::unordered_map<ID, Panel>& panels, std::string title)
+    ID Application::CreateInspectorPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title)
     {
         auto panel = std::make_shared<InspectorPanel>(idManager);
-        return CreatePanel(panels, std::move(title), showcase.panelInspectorIcon, [this, panel] { RenderInspectorPanel(*panel); }, {},
+        return docking::CreatePanel(*this, dockingContext, panels, std::move(title), showcase.panelInspectorIcon, [this, panel] { RenderInspectorPanel(*panel); }, {},
                            [this, panel] { EnableInspectorPanel(*panel); }, [this, panel] { DisableInspectorPanel(*panel); });
     }
 
@@ -70,67 +73,67 @@ namespace tachyon
         if (showcase.curvesSeeded)
             return;
         showcase.curvesSeeded = true;
-        auto withIDs = [this](Curve curve) {
-            for (CurveKey& k : curve.keys)
+        auto withIDs = [this](curves::Curve curve) {
+            for (curves::CurveKey& k : curve.keys)
                 k.stableID = idManager.CreateStaticID();
             return curve;
         };
-        auto onEdit = [this](CurveData* view, const char* what) {
-            return [this, view, what](const CurveEdit& edit) {
-                const auto shared = std::make_shared<const CurveEdit>(edit);
+        auto onEdit = [this](curves::CurveData* view, const char* what) {
+            return [this, view, what](const curves::CurveEdit& edit) {
+                const auto shared = std::make_shared<const curves::CurveEdit>(edit);
                 commandManager.History().Push({ .description = what,
-                    .undo = [view, shared] { ApplyCurveEdit(*view, *shared, /*undo*/ true); },
-                    .redo = [view, shared] { ApplyCurveEdit(*view, *shared, /*undo*/ false); },
-                    .drop = [this, shared](bool undone) { ReleaseCurveEditIDs(idManager, *shared, undone); } });
+                    .undo = [view, shared] { curves::ApplyCurveEdit(*view, *shared, /*undo*/ true); },
+                    .redo = [view, shared] { curves::ApplyCurveEdit(*view, *shared, /*undo*/ false); },
+                    .drop = [this, shared](bool undone) { curves::ReleaseCurveEditIDs(idManager, *shared, undone); } });
                 commandManager.History().EndMerge();
             };
         };
 
         // A falloff: full at the center, easing out to nothing at the edge.
         static constexpr float2 kFalloff[] = { { 0.0f, 1.0f }, { 0.35f, 0.85f }, { 1.0f, 0.0f } };
-        CurveData& falloff = showcase.demoCurve;
-        falloff.channels = { CurveChannel{ .name = "Falloff", .curve = withIDs(MakeCurve(kFalloff)) } };
-        falloff.channels[0].curve.keys.back().tangents = CurveTangentMode::Flat;
-        UpdateCurveTangents(falloff.channels[0].curve);
+        curves::CurveData& falloff = showcase.demoCurve;
+        falloff.channels = { curves::CurveChannel{ .name = "Falloff", .curve = withIDs(curves::MakeCurve(kFalloff)) } };
+        falloff.channels[0].curve.keys.back().tangents = curves::CurveTangentMode::Flat;
+        curves::UpdateCurveTangents(falloff.channels[0].curve);
         falloff.clampValues = true;
         falloff.onEdit = onEdit(&falloff, "Edit curve");
 
         // A grade's red, green and blue: the red lifted, the green with more contrast, the blue
         // lifted in the shadows.
-        CurveData& color = showcase.demoColorCurves;
+        curves::CurveData& color = showcase.demoColorCurves;
         static constexpr float2 kRed[]   = { { 0.0f, 0.0f }, { 0.5f, 0.62f }, { 1.0f, 1.0f } };
         static constexpr float2 kGreen[] = { { 0.0f, 0.0f }, { 0.3f, 0.16f }, { 0.7f, 0.86f }, { 1.0f, 1.0f } };
         static constexpr float2 kBlue[]  = { { 0.0f, 0.0f }, { 0.25f, 0.36f }, { 1.0f, 1.0f } };
-        color.channels = { CurveChannel{ .name = "R", .color = CurveChannelColor::Red,   .curve = withIDs(MakeCurve(kRed)) },
-                           CurveChannel{ .name = "G", .color = CurveChannelColor::Green, .curve = withIDs(MakeCurve(kGreen)) },
-                           CurveChannel{ .name = "B", .color = CurveChannelColor::Blue,  .curve = withIDs(MakeCurve(kBlue)) } };
+        color.channels = { curves::CurveChannel{ .name = "R", .color = curves::CurveChannelColor::Red,   .curve = withIDs(curves::MakeCurve(kRed)) },
+                           curves::CurveChannel{ .name = "G", .color = curves::CurveChannelColor::Green, .curve = withIDs(curves::MakeCurve(kGreen)) },
+                           curves::CurveChannel{ .name = "B", .color = curves::CurveChannelColor::Blue,  .curve = withIDs(curves::MakeCurve(kBlue)) } };
         color.clampValues = true;
         color.onEdit = onEdit(&color, "Edit color curves");
     }
 
     void Application::SeedLevels()
     {
-        PlotData& levels = showcase.demoLevels;
+        curves::PlotData& levels = showcase.demoLevels;
         if (!levels.series.empty() || demoImagePixels.empty())
             return;
         // The demo image's channels, each counted into 64 bins over 0 to 255.
-        const std::pair<const char*, CurveChannelColor> channels[] = {
-            { "R", CurveChannelColor::Red }, { "G", CurveChannelColor::Green }, { "B", CurveChannelColor::Blue } };
+        const std::pair<const char*, curves::CurveChannelColor> channels[] = {
+            { "R", curves::CurveChannelColor::Red }, { "G", curves::CurveChannelColor::Green }, { "B", curves::CurveChannelColor::Blue } };
         for (int c = 0; c < 3; ++c)
         {
             std::vector<float> samples;
             for (size_t i = size_t(c); i < demoImagePixels.size(); i += 4)
                 samples.push_back(float(demoImagePixels[i]));
-            levels.series.push_back(PlotSeries{ .name = channels[c].first, .kind = PlotSeriesKind::Area,
-                                                .color = channels[c].second, .values = HistogramBins(samples, 64, 0.0f, 255.0f) });
+            levels.series.push_back(curves::PlotSeries{ .name = channels[c].first, .kind = curves::PlotSeriesKind::Area,
+                                                .color = channels[c].second, .values = curves::HistogramBins(samples, 64, 0.0f, 255.0f) });
         }
         levels.xMax = 255.0f;
         levels.handles = { { "Black", 0.0f, { 0.0f, 0.0f, 0.0f, 1.0f } }, { "Gray", 128.0f, { 0.5f, 0.5f, 0.5f, 1.0f } },
                            { "White", 255.0f, { 1.0f, 1.0f, 1.0f, 1.0f } } };
-        levels.onEdit = [this](const PlotEdit& edit) {
+        levels.onEdit = [this](const curves::PlotEdit& edit) {
             commandManager.History().Push({ .description = "Move a level",
-                .undo = [this, edit] { ApplyPlotEdit(showcase.demoLevels, edit, /*undo*/ true); },
-                .redo = [this, edit] { ApplyPlotEdit(showcase.demoLevels, edit, /*undo*/ false); } });
+                .undo = [this, edit] { curves::ApplyPlotEdit(showcase.demoLevels, edit, /*undo*/ true); },
+                .redo = [this, edit] { curves::ApplyPlotEdit(showcase.demoLevels, edit, /*undo*/ false); } });
             commandManager.History().EndMerge();
         };
     }
@@ -289,26 +292,26 @@ namespace tachyon
         // ---- Color & vectors ------------------------------------------------
         section = InspectorPanel::ColorAndVectors;
         // Named as a material's are: the picker and the editor name what they edit after their title.
-        add("Tint",     [this]() { DragLabel("Tint");     ColorField(showcase.demoColor);       });
-        add("Sky ramp", [this]() { DragLabel("Sky ramp"); GradientField(showcase.demoGradient); });
-        add("HDR gradient", [this]() { DragLabel("HDR gradient"); GradientField(showcase.demoGradientF); });
+        add("Tint",     [this]() { DragLabel("Tint");     color::ColorField(*this, colorContext, showcase.demoColor);       });
+        add("Sky ramp", [this]() { DragLabel("Sky ramp"); color::GradientField(*this, colorContext, showcase.demoGradient); });
+        add("HDR gradient", [this]() { DragLabel("HDR gradient"); color::GradientField(*this, colorContext, showcase.demoGradientF); });
         SeedCurves();
-        add("Curve", [this, &p]() { DragLabel("Curve"); CurveField({ showcase.demoCurve, p.curve }); });
-        add("Color curves", [this, &p]() { DragLabel("Color curves"); CurveField({ showcase.demoColorCurves, p.colorCurves }); });
+        add("Curve", [this, &p]() { DragLabel("Curve"); curves::CurveField(*this, curvesContext, { showcase.demoCurve, p.curve }); });
+        add("Color curves", [this, &p]() { DragLabel("Color curves"); curves::CurveField(*this, curvesContext, { showcase.demoColorCurves, p.colorCurves }); });
         add("Levels", [this, &p]() {
             SeedLevels();   // once the demo image is made
             Label("Levels", "of the image");
             BeginVertical(idManager.AllocateDynamicID("levelsColumn"), theme.emptyVertStyleRef, LayoutOverride{}.FlexGrow(1));
-            Plot({ showcase.demoLevels, p.levels }, LayoutOverride{}.Height(190));
+            curves::Plot(*this, curvesContext, { showcase.demoLevels, p.levels }, LayoutOverride{}.Height(190));
             BeginHorizontal(idManager.AllocateDynamicID("levelsOptions"), inspectorPairHalfStyleRef, LayoutOverride{}.FlexGrow(1));
             // The image whose colors the plot counts.
             Image(demoImageIndex, LayoutOverride::FixedSize(32, 32));
             static constexpr std::string_view kKinds[] = { "Bars", "Area", "Line" };
             if (Dropdown(showcase.demoLevelsKind, kKinds))
-                for (PlotSeries& series : showcase.demoLevels.series)
-                    series.kind = PlotSeriesKind(showcase.demoLevelsKind);
+                for (curves::PlotSeries& series : showcase.demoLevels.series)
+                    series.kind = curves::PlotSeriesKind(showcase.demoLevelsKind);
             if (Checkbox(showcase.demoLevelsLog, "Log scale"))
-                showcase.demoLevels.yScale = showcase.demoLevelsLog ? PlotScale::Log : PlotScale::Linear;
+                showcase.demoLevels.yScale = showcase.demoLevelsLog ? curves::PlotScale::Log : curves::PlotScale::Linear;
             EndHorizontal();
             EndVertical();
         });
@@ -417,19 +420,19 @@ namespace tachyon
         // ---- Banners: what the user should know about the object -------------
         if (showcase.inspectorUnsaved)
         {
-            const BannerAction actions[] = {
+            const dialogs::BannerAction actions[] = {
                 { "Discard", [this] { showcase.inspectorUnsaved = false; } },
-                { "Save",    [this] { showcase.inspectorUnsaved = false; }, BannerActionKind::Primary },
+                { "Save",    [this] { showcase.inspectorUnsaved = false; }, dialogs::BannerActionKind::Primary },
             };
-            Banner(*this, idManager.AllocateDynamicID("inspectorUnsaved"), Severity::Warning, "Scene has unsaved changes", actions,
+            dialogs::Banner(*this, dialogContext, idManager.AllocateDynamicID("inspectorUnsaved"), dialogs::Severity::Warning, "Scene has unsaved changes", actions,
                    tachyon::LayoutOverride::Auto().NoShrink());
         }
         if (showcase.inspectorReadOnly)
         {
-            const BannerAction actions[] = {
-                { "Make editable", [this] { showcase.inspectorReadOnly = false; }, BannerActionKind::Link },
+            const dialogs::BannerAction actions[] = {
+                { "Make editable", [this] { showcase.inspectorReadOnly = false; }, dialogs::BannerActionKind::Link },
             };
-            Banner(*this, idManager.AllocateDynamicID("inspectorReadOnly"), Severity::Info,
+            dialogs::Banner(*this, dialogContext, idManager.AllocateDynamicID("inspectorReadOnly"), dialogs::Severity::Info,
                    { showcase.visibilityLockIcon, "Read-only \u2014 this asset comes from a package" }, actions,
                    tachyon::LayoutOverride::Auto().NoShrink());
         }

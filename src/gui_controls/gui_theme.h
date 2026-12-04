@@ -68,7 +68,7 @@ namespace tachyon
 
     /// The library's styles, icons and theme metrics, the defaults the controls draw with.
     /// LoadTheme registers every class of the style files; each xxxStyleRef below is the
-    /// class of the same name in kebab-case (tableRowAltStyleRef -> .table-row-alt) unless
+    /// class of the same name in kebab-case (menuItemRowStyleRef -> .menu-item-row) unless
     /// its comment names another. They are reassigned on every theme (re)load.
     ///
     /// An app's own classes (from SetStyleFiles) are found by name; look them up in OnGUI,
@@ -81,7 +81,6 @@ namespace tachyon
     public:
         ControlStyles regularControls {};                   ///< .button, .toggle, .textbox, .number-field, .menu-trigger
         ControlStyles toolbarControls {};                   ///< the .toolbar-* variants of those
-        ControlStyles nodeControls {};                      ///< in a node's rows: the regular ones, numbers in .node-number-field
         const ControlStyles* controls = &regularControls;   ///< the bundle in use
 
         StyleRef emptyHorzStyleRef;     ///< horizontal flex, no wrap; groups elements without drawing anything
@@ -164,18 +163,9 @@ namespace tachyon
         StyleRef scrollbarHorizontalThumbStyleRef {};
         ///@}
         int      scrollbarThickness = 12;         ///< .scrollbar-vertical width (read from CSS, at the UI scale)
-        StyleRef colorSwatchStyleRef {};      ///< ColorField: the swatch
-        StyleRef colorFieldStyleRef {};       ///< ColorField: swatch, hex and alpha in a row
-        StyleRef colorHexStyleRef {};         ///< ColorField: the hex field
-        StyleRef colorAlphaStyleRef {};       ///< ColorField: the alpha box (value and %)
-        StyleRef colorAlphaInputStyleRef {};  ///< ColorField: the alpha value in its box
-        StyleRef colorAlphaUnitStyleRef {};   ///< ColorField: the % after it
-        StyleRef colorAlphaCaptionStyleRef {}; ///< ColorField: the "A" before it
-        StyleRef colorPickerStyleRef {};      ///< color picker: the window
         StyleRef dialogHeaderStyleRef {};               ///< dialog: the title row
         StyleRef dialogTitleStyleRef {};      ///< dialog: its title
         StyleRef dialogContextStyleRef {};    ///< dialog: what's being edited, after the title
-        StyleRef colorPickerHdrValueStyleRef {}; ///< color picker: the intensity value
         StyleRef dialogCloseStyleRef {};                ///< dialog: the close button
         StyleRef dialogFooterStyleRef {};               ///< dialog: status and buttons
         StyleRef dialogStatusStyleRef {};               ///< dialog: the footer's status text
@@ -186,131 +176,24 @@ namespace tachyon
         StyleRef checkboxStyleRef {};                   ///< Checkbox: the control
         StyleRef checkboxBoxStyleRef {};                ///< Checkbox: the box
         StyleRef checkboxLabelStyleRef {};              ///< Checkbox: its label
-        StyleRef colorPickerBodyStyleRef {};            ///< color picker: planes and controls
-        StyleRef colorPickerPlanesStyleRef {};          ///< color picker: square and strips
-        StyleRef colorPickerSquareStyleRef {};          ///< color picker: the saturation/value square
-        StyleRef colorPickerStripStyleRef {};           ///< color picker: the hue and alpha strips
-        StyleRef colorPickerControlsStyleRef {};        ///< color picker: the right column
-        StyleRef colorPickerPreviewGroupStyleRef {};    ///< color picker: preview and captions
-        StyleRef colorPickerCaptionsStyleRef {};        ///< color picker: New / Original
-        StyleRef colorPickerCaptionStyleRef {};         ///< color picker: a small caption
-        StyleRef colorPickerModeRowStyleRef {};         ///< color picker: space, Linear, range
-        StyleRef colorPickerRangeStyleRef {};           ///< color picker: the 0-255 / 0-1 toggle
-        StyleRef colorPickerChannelsStyleRef {};        ///< color picker: the channel rows
-        StyleRef colorPickerChannelStyleRef {};         ///< color picker: one channel row
-        StyleRef colorPickerChannelLabelStyleRef {};    ///< color picker: R, G, B, A ...
-        StyleRef colorPickerTrackStyleRef {};           ///< color picker: a channel's track
-        StyleRef colorPickerChannelValueStyleRef {};    ///< color picker: a channel's value
-        StyleRef colorPickerFieldRowStyleRef {};        ///< color picker: Hex / HDR rows
-        StyleRef colorPickerRowLabelStyleRef {};        ///< color picker: Hex, HDR
-        StyleRef colorPickerHdrStyleRef {};             ///< color picker: the intensity box
-        StyleRef colorPickerSwatchesStyleRef {};        ///< color picker: swatches and recent
-        StyleRef colorPickerSwatchRowStyleRef {};       ///< color picker: one swatch row
-        StyleRef colorPickerSectionLabelStyleRef {};    ///< color picker: Swatches, Recent
-        StyleRef colorPickerSwatchStyleRef {};          ///< color picker: a swatch
-        StyleRef colorPickerRecentStyleRef {};          ///< color picker: a recent color
-        StyleRef colorPickerPreviewStyleRef {};         ///< color picker: the color preview
-        StyleRef colorPickerNewStyleRef{};              ///< color picker: the add-swatch button
-        StyleRef gradientSwatchStyleRef {};             ///< GradientField: the swatch
-        StyleRef nodeFrameMenuStyleRef {};              ///< a node frame's "..." button, at its title bar's end
-        StyleRef nodeViewOverlayDividerStyleRef {};     ///< the line before Fit in a node view's zoom bar
-        StyleRef nodeStateTimeStyleRef {};              ///< the pill under a state machine's active state: its time in it
-        StyleRef nodeStateNestedMarkStyleRef {};        ///< the mark at the end of a state holding a machine (its size)
-        StyleRef gradientEditorStyleRef {};             ///< gradient editor: the window
-        StyleRef gradientEditorBarStyleRef {};          ///< gradient editor: the gradient bar with its stops
         StyleRef dialogSmallButtonStyleRef {};              ///< dialog: a short button (Save preset, Reverse)
         StyleRef dialogIconButtonStyleRef {};               ///< dialog: a small borderless icon button (previous / next)
         StyleRef dialogSquareButtonStyleRef {};             ///< dialog: a small bordered icon button (duplicate)
         StyleRef dialogDeleteButtonStyleRef {};             ///< dialog: the same, in the error color
-        StyleRef gradientEditorPresetsStyleRef {};          ///< gradient editor: the presets row
-        StyleRef gradientEditorSectionLabelStyleRef {};     ///< gradient editor: Presets
-        StyleRef gradientEditorPresetStyleRef {};           ///< gradient editor: a preset chip
-        StyleRef gradientEditorBadgeStyleRef {};            ///< gradient editor: the selected stop's location
-        StyleRef gradientEditorColumnsStyleRef {};          ///< gradient editor: the two columns
-        StyleRef gradientEditorColumnStyleRef {};           ///< gradient editor: the left column
-        StyleRef gradientEditorRowStyleRef {};              ///< gradient editor: a labeled row
-        StyleRef gradientEditorHeadingStyleRef {};          ///< gradient editor: Color stop
-        StyleRef gradientEditorCountStyleRef {};            ///< gradient editor: 2 / 3
-        StyleRef gradientEditorLabelStyleRef {};            ///< gradient editor: a row's label
-        StyleRef gradientEditorLocationStyleRef {};         ///< gradient editor: the location box
-        StyleRef gradientEditorLocationInputStyleRef {};    ///< gradient editor: its value
-        StyleRef gradientEditorLocationUnitStyleRef {};     ///< gradient editor: its %
-        StyleRef gradientEditorDividerStyleRef {};          ///< gradient editor: a divider line
-        StyleRef gradientEditorActionsStyleRef {};          ///< gradient editor: Reverse, Distribute
-        StyleRef gradientEditorTableStyleRef {};            ///< gradient editor: the stops table
-        StyleRef gradientEditorTableHeadStyleRef {};        ///< gradient editor: its header row
-        StyleRef gradientEditorTableRowStyleRef {};         ///< gradient editor: a stop's row
-        StyleRef gradientEditorTypeCellStyleRef {};         ///< gradient editor: Type
-        StyleRef gradientEditorSwatchCellStyleRef {};       ///< gradient editor: the stop's color
-        StyleRef gradientEditorHeadCellStyleRef {};         ///< gradient editor: a header caption
-        StyleRef gradientEditorHeadLocationStyleRef {};     ///< gradient editor: Location
-        StyleRef gradientEditorValueCellStyleRef {};        ///< gradient editor: the stop's hex
-        StyleRef gradientEditorLocationCellStyleRef {};     ///< gradient editor: the stop's location
-        StyleRef tableStyleRef {};           ///< Table: the table
         /// Table bounded to its flex container (flex-basis:0): it doesn't grow, its rows scroll.
-        StyleRef tableFillStyleRef {};
         /// Header grid, a sibling of the body so it doesn't scroll with the rows.
-        StyleRef tableHeaderSectionStyleRef {};
-        StyleRef tableBodiesRowStyleRef {};      ///< row holding the table's body sections, bounded to the table
-        StyleRef tableScrollableBodyStyleRef {}; ///< a scrolling section body
         /// SectionSizing::FitContent section body.
-        StyleRef tableFitContentBodyStyleRef {};
-        StyleRef tableRowStyleRef {};     ///< row backdrop (odd rows)
-        StyleRef tableRowAltStyleRef {};  ///< row backdrop (even rows)
-        StyleRef tableRowBarStyleRef {};  ///< accent bar on a selected row's left
-        StyleRef listRowStyleRef {};      ///< rounded row without stripes (tree views, TableState::rowStyle)
         /// Row-mode tree cell: transparent hover/selected, so the row backdrop shows them.
-        StyleRef treeTableCellRowModeStyleRef {};
         /// The arrow's NoInput glyph, inside a full-row-height hit wrapper
         /// (treeTableArrowStyleRef) for forgiving clicks.
-        StyleRef treeTableArrowGlyphStyleRef {};
         /// Inline-rename editor. Same box as treeTableTextStyleRef (both have a 1px border),
         /// so the text doesn't move when a rename starts.
-        StyleRef treeTableTextEditStyleRef {};
-        StyleRef tableHeaderStyleRef {};    ///< a column header
         /// Locked column headers: default cursor, since they can't be dragged.
-        StyleRef tableHeaderLockedStyleRef {};
-        StyleRef tableHeaderEndStyleRef {};       ///< as tableHeaderStyleRef, over cells aligned to the end (numbers)
-        StyleRef tableHeaderLockedEndStyleRef {}; ///< as tableHeaderLockedStyleRef, over cells aligned to the end
-        StyleRef tableSizerStyleRef {};     ///< a column's resize handle
-        StyleRef tableSeparatorStyleRef {}; ///< the divider between table sections
-        StyleRef tableCellStyleRef {};      ///< a cell
-        StyleRef tableCellNumberStyleRef {};  ///< right-aligned number cell (TableColumn::cellStyle)
-        StyleRef tableCellCompactStyleRef {}; ///< tighter-padded cell for dense tables (opt-in via VirtualTable cellStyle)
         /// @name Tree table cells
         /// Tree column: [indent][arrow|spacer][icon?][text], guide lines custom-drawn.
         ///@{
-        StyleRef treeTableCellStyleRef {};
-        StyleRef treeTableIndentStyleRef {};
-        StyleRef treeTableArrowStyleRef {};
-        StyleRef treeTableIconStyleRef {};
-        StyleRef treeTableTextStyleRef {};
         ///@}
-        StyleRef nodeViewStyleRef {};       ///< NodeView: the canvas
         StyleRef viewBackgroundStyleRef {}; ///< solid backdrop (--bg-app) for the View panel's toolbar dock
-        StyleRef nodeStyleRef {};       ///< single node container (vertical column with border + bg)
-        StyleRef nodeRerouteStyleRef {};   ///< a reroute node's square (the dot is drawn on it)
-        StyleRef nodeFrameStyleRef {};       ///< a frame's box (drawn behind the wires)
-        StyleRef nodeFrameBandStyleRef {};   ///< its title bar's band, over the top of the box
-        StyleRef nodeFrameTitleStyleRef {};  ///< the title on it
-        StyleRef nodeFrameRenameStyleRef {}; ///< the field over the title bar while renaming
-        StyleRef nodeTransitionLabelStyleRef {};    ///< a state machine transition's label: its text and its chip
-        StyleRef nodeTransitionRenameStyleRef {};   ///< the field over a transition's label while relabelling
-        StyleRef nodeStateActiveStyleRef {};        ///< the ring round the state a machine is in
-        StyleRef nodeStateEdgeStyleRef {};          ///< the ring round a state whose edge is hovered (a transition starts there)
-        StyleRef nodeStateNestedStyleRef {};        ///< the mark on a state that holds a machine of its own
-        StyleRef nodeFramePortsStyleRef {};  ///< a collapsed frame's row, a wire in and one out
-        StyleRef nodeFramePortStyleRef {};   ///< the name of the input on it
-        StyleRef nodeFramePortOutStyleRef {};///< the name of the output on it
-        StyleRef nodeHeaderStyleRef {}; ///< node title bar (distinct background, sits at top of node)
-        StyleRef nodeHeaderStateStyleRef {};   ///< a state machine's state: the title bar alone, no line under it
-        StyleRef nodeStateStyleRef {};         ///< a state machine's state: a node box with nothing under its title bar
-        StyleRef nodeCategoryStyleRef {}; ///< the category square in a node header
-        StyleRef nodeTitleStyleRef {};    ///< a node header's title
-        StyleRef nodeCaptionStyleRef {};  ///< a node header's category name, right-aligned
-        StyleRef nodeViewOverlayStyleRef {};       ///< panel floating over the node view (breadcrumb, zoom bar)
-        StyleRef nodeViewOverlayButtonStyleRef {}; ///< flat button in such a panel
-        StyleRef nodeViewMinimapStyleRef {};       ///< the node view's minimap
         StyleRef breadcrumbStyleRef {};            ///< the breadcrumb path bar
         StyleRef breadcrumbSegmentStyleRef {};     ///< a clickable path segment
         StyleRef breadcrumbCurrentStyleRef {};     ///< the last segment
@@ -332,24 +215,11 @@ namespace tachyon
         StyleRef commandSearchListStyleRef {};
         StyleRef commandSearchCurrentRowStyleRef {};
         ///@}
-        StyleRef nodeRowStyleRef {};    ///< node property row (socket | body | socket)
-        StyleRef nodeBodyCenterStyleRef {}; ///< centered body for full-body content (image previews)
         /// A socket's hit target; overflow:visible so the dot and its hover halo aren't clipped.
-        StyleRef nodeSocketStyleRef {};
-        /// .node-socket box size in pixels (read from CSS); the custom-drawn dot and the
-        /// on-border insets derive from it.
-        int      socketSize = 12;
-        StyleRef nodeTextLeftStyleRef {};   ///< text-only property body, left-aligned (left dot only)
-        StyleRef nodeTextCenterStyleRef {}; ///< text-only property body, centered (both dots)
-        StyleRef nodeTextRightStyleRef {};  ///< text-only property body, right-aligned (right dot only)
         StyleRef itemListStyleRef {};       ///< a bordered scrolling list box
         StyleRef itemStyleRef {};           ///< an item in it
         StyleRef mainWindowStyleRef{};  ///< a window without padding, its content in a column
         StyleRef windowStyleRef {};     ///< BeginWindow's default
-        StyleRef dockWindowStyleRef {}; ///< floating dock window - no internal padding
-        StyleRef dockWindowLeafStyleRef {};     ///< a torn-off window's root leaf: the title bar over the panel
-        StyleRef dockWindowPanelStyleRef {};    ///< the panel inset under a torn-off window's title bar
-        StyleRef dockWindowBodyStyleRef {};     ///< a torn-off window's split layout, inset the same
         StyleRef titleBarTabBarStyleRef {};     ///< the tab strip in a torn-off window's title bar
         StyleRef titleBarTabStyleRef {};        ///< a tab in it
         StyleRef titleBarTabPanelFocusedStyleRef {};   ///< a tab in it while the window holds the focus
@@ -397,6 +267,10 @@ namespace tachyon
         /// The parts of the trigger in `button`'s style; the plain `dropdown-text` and
         /// `dropdown-arrow` for a style without parts of its own.
         DropdownParts DropdownPartsFor(StyleRef button) const;
+        /// Makes `trigger`, a dropdown style of a control outside the library, draw its parts
+        /// as the CSS classes `cssClass`-text and `cssClass`-arrow. Call it after each theme
+        /// load, which forgets it.
+        void RegisterDropdownParts(StyleRef trigger, std::string_view cssClass);
         StyleRef titleBarStyleRef {};            ///< a window's own title bar (BeginTitleBar)
         StyleRef titleBarButtonStyleRef {};      ///< its minimize and maximize buttons
         StyleRef titleBarCloseButtonStyleRef {}; ///< its close button
@@ -447,22 +321,9 @@ namespace tachyon
         StyleRef horzReorderableGroupWrapStyleRef{};
         StyleRef vertReorderableGroupWrapStyleRef{};
         ///@}
-        StyleRef listViewStyleRef {};         ///< BeginListView's default
-        StyleRef listItemStyleRef {};         ///< ListItem's default
-        StyleRef listItemRowStyleRef {};      ///< reorderable list item outer container
         StyleRef listItemDragKnobHorzStyleRef {}; ///< reorderable list item drag handle (horizontal list - drag along x)
         StyleRef listItemDragKnobVertStyleRef {}; ///< reorderable list item drag handle (vertical list - drag along y)
-        StyleRef listItemBodyStyleRef {};     ///< reorderable list item text/icon body
-        StyleRef treeViewStyleRef {};         ///< a tree view
-        StyleRef gridViewStyleRef {};         ///< BeginGridView's default
-        StyleRef gridViewItemStyleRef {};     ///< a grid view cell, by default
-        StyleRef gridViewScrollStyleRef {};   ///< virtualized grid scroll viewport (column)
-        StyleRef gridViewRowStyleRef {};      ///< one row strip of cells in the virtual grid
         StyleRef gridViewListItemStyleRef {}; ///< list-mode cell: icon left, name right, one line
-        StyleRef gridViewRenameItemStyleRef {};     ///< rename-mode cell: icon above inline editor
-        StyleRef gridViewRenameListItemStyleRef {}; ///< rename-mode list row: icon left of editor
-        StyleRef gridViewRenameIconStyleRef {};     ///< the icon child of a renaming cell
-        StyleRef gridViewRenameEditStyleRef {};     ///< grid-mode inline editor (full cell width)
         StyleRef flexFillRowStyleRef {};      ///< horizontal flex bounded to its parent (flex-basis:0)
         StyleRef flexFillColStyleRef {};      ///< vertical flex bounded to its parent (flex-basis:0)
         StyleRef flatButtonStyleRef {};       ///< button that reads as plain left-aligned text (no chrome)
@@ -476,9 +337,6 @@ namespace tachyon
         ///@}
         /// Parsed .grid-view-item, for cloning with another iconSize (registering is deduped).
         Style    gridViewItemBaseStyle {};
-        /// Line height of a grid view cell's name in pixels, measured in ComputeRowMetrics so
-        /// names never clip.
-        int32_t  gridViewItemLineHeight = 0;
         int32_t  gridViewListRowHeight  = 0; ///< a list-mode grid view row, in pixels (ComputeRowMetrics)
         /// @name Tabs
         /// A tab bar, a tab, a tab's icon and text, and its close button.
@@ -494,91 +352,8 @@ namespace tachyon
         /// @name Progress and loading
         ///@{
         StyleRef statusTextMonoStyleRef {};      ///< a status bar's count, monospace
-        StyleRef timelineStyleRef {};            ///< Timeline: the row
-        StyleRef timelineTransportStyleRef {};   ///< its buttons
-        StyleRef timelineButtonStyleRef {};      ///< a transport button: start, step, end
-        StyleRef timelinePlayStyleRef {};        ///< play / pause, in the accent
-        StyleRef timelineLoopStyleRef {};        ///< the loop toggle; selected while looping
-        StyleRef timelineTimeStyleRef {};        ///< the time's well
-        StyleRef timelineTimeCurrentStyleRef {}; ///< the time now, monospace
-        StyleRef timelineTimeTotalStyleRef {};   ///< "/ " and the length
-        StyleRef timelineFrameStyleRef {};       ///< the frame chip
-        StyleRef timelineScrubberStyleRef {};    ///< the scrubber
-        StyleRef timelineReadyStyleRef {};       ///< drawn: the progress fill
-        StyleRef timelineTickStyleRef {};        ///< drawn: a tick every quarter second (or the like)
-        StyleRef timelineTickMajorStyleRef {};   ///< drawn: a tick every second (or the like)
-        StyleRef timelineMarkerStyleRef {};      ///< drawn: a marker's line
-        StyleRef timelinePlayheadStyleRef {};    ///< drawn: the playhead's line and its head
-        StyleRef timelineEditorStyleRef {};         ///< TimelineEditor: the whole
-        StyleRef timelineToolbarStyleRef {};        ///< its toolbar: transport, time, fps, snap, zoom
-        StyleRef timelineDividerStyleRef {};        ///< a line between the toolbar's groups
-        StyleRef curveFrameAllStyleRef {};          ///< CurveEditor: Frame all, a flat button
-        StyleRef timelineFpsStyleRef {};            ///< the fps dropdown
-        StyleRef timelineSnapStyleRef {};           ///< the Snap toggle; selected while snapping
         StyleRef boxSidesLinkStyleRef {};           ///< EdgesField / CornersField: the link toggle; selected while linked
-        StyleRef curveFieldStyleRef {};             ///< CurveField: the box the curve is drawn in
-        StyleRef curveWindowStyleRef {};            ///< its editor's window
-        StyleRef curveToolbarStyleRef {};           ///< the editor's rows over and under the plot
-        StyleRef curveChannelStyleRef {};           ///< a channel's chip; selected for the active one
-        StyleRef curvePlotStyleRef {};              ///< the plot; its padding holds the grid's labels
-        StyleRef curveLabelStyleRef {};             ///< drawn: a grid line's number
-        StyleRef curveReadoutStyleRef {};           ///< drawn: the selected key's time and value beside it
-        StyleRef curveBoxSelectStyleRef {};         ///< drawn: the box a drag on the plot selects with
-        StyleRef curvePresetStyleRef {};            ///< a preset's thumbnail button
-        StyleRef curvePlotFramesStyleRef {};        ///< the plot with fps set: no time labels under it
-        StyleRef curveTreeStyleRef {};              ///< the channel list down the left
-        StyleRef curveTreeHeaderStyleRef {};        ///< its header: Channel, and the playhead's frame
-        StyleRef curveTreeGroupStyleRef {};         ///< a group's row, its chevron before its name
-        StyleRef curveTreeRowStyleRef {};           ///< a channel's row; selected for the active one
-        StyleRef curveTreeRowHiddenStyleRef {};     ///< a hidden channel's row, faded
-        StyleRef curveTreeSwatchStyleRef {};        ///< a channel's color square
-        StyleRef curveTreeNameStyleRef {};          ///< a channel's name
-        StyleRef curveTreeValueStyleRef {};         ///< its value at the playhead
-        StyleRef curveRulerStyleRef {};             ///< the frame ruler over the plot
-        StyleRef curveRulerLabelStyleRef {};        ///< drawn: a frame number on it
-        StyleRef curvePlayheadStyleRef {};          ///< drawn: the playhead's frame, in its pill
-        StyleRef plotToolbarStyleRef {};            ///< Plot: the row of series chips over it
-        StyleRef plotChannelStyleRef {};            ///< a series' chip; selected for the one shown
-        StyleRef plotStyleRef {};                   ///< the plot; its padding holds the labels and the handles
-        StyleRef plotLabelStyleRef {};              ///< drawn: a grid line's number
-        StyleRef plotReadoutStyleRef {};            ///< drawn: the values under the pointer
-        StyleRef viewportStyleRef {};               ///< Viewport: the view
-        StyleRef viewportToolsStyleRef {};          ///< the tools' strip down its left
-        StyleRef viewportToolStyleRef {};           ///< a tool's button; selected for the one in use
-        StyleRef viewportAxisLabelStyleRef {};      ///< drawn: an axis's letter at the top right
-        StyleRef timelineZoomStyleRef {};           ///< the zoom slider and its icons
-        StyleRef timelineZoomIconStyleRef {};       ///< a magnifier beside the zoom slider
-        StyleRef timelineHeaderStyleRef {};         ///< the row over the track list and the ruler
-        StyleRef timelineListHeaderStyleRef {};     ///< "Tracks", the filter and the add button
-        StyleRef timelineListTitleStyleRef {};      ///< "Tracks"
-        StyleRef timelineFilterStyleRef {};         ///< the filter field
-        StyleRef timelineAddTrackStyleRef {};       ///< the add-track button
-        StyleRef timelineBodyStyleRef {};           ///< the track list and lanes, scrolled together
-        StyleRef timelineListStyleRef {};           ///< the track list
-        StyleRef timelineRowStyleRef {};            ///< a track's row; selected while it's the selected track
-        StyleRef timelineChevronStyleRef {};        ///< a group's expand / collapse
-        StyleRef timelineChipStyleRef {};           ///< a group's color chip
-        StyleRef timelineGroupNameStyleRef {};      ///< a group's name
-        StyleRef timelineTrackNameStyleRef {};      ///< another track's name, with its icon
         StyleRef timelineRowButtonStyleRef {};      ///< eye, lock and add-key buttons
-        StyleRef timelineMuteStyleRef {};           ///< an audio track's M; selected while muted
-        StyleRef timelineSoloStyleRef {};           ///< an audio track's S; selected while solo
-        StyleRef timelineRulerStyleRef {};          ///< the ruler over the lanes
-        StyleRef timelineRulerLabelStyleRef {};     ///< drawn: a second's label on the ruler
-        StyleRef timelinePlayheadLabelStyleRef {};  ///< drawn: the playhead's time on the ruler
-        StyleRef timelineLanesStyleRef {};          ///< the lanes
-        StyleRef timelineLaneSelectedStyleRef {};   ///< drawn: the selected track's lane
-        StyleRef timelineRowLineStyleRef {};        ///< drawn: the line under a row
-        StyleRef timelineOutsideStyleRef {};        ///< drawn: the lanes outside the loop range
-        StyleRef timelineLoopRangeStyleRef {};      ///< drawn: the loop range on the ruler
-        StyleRef timelineLoopEdgeStyleRef {};       ///< drawn: its ends
-        StyleRef timelineClipStyleRef {};           ///< drawn: an audio clip
-        StyleRef timelineEventStyleRef {};          ///< drawn: an event's line
-        StyleRef timelineEventChipStyleRef {};      ///< drawn: the chip under an event's name
-        StyleRef timelineEventLabelStyleRef {};     ///< drawn: an event's name
-        StyleRef timelineBoxSelectStyleRef {};      ///< drawn: the box being dragged to select keys
-        StyleRef timelineScrollStyleRef {};         ///< the scroll bar under the lanes
-        StyleRef timelineScrollThumbStyleRef {};    ///< drawn: its thumb
         static constexpr int kSpinnerFrames = 24;
         /// A 90-degree arc, one frame per 15 degrees round: a spinner that goes where an icon
         /// goes, in the color of the icon it stands in for (BusyButton).
@@ -592,34 +367,9 @@ namespace tachyon
         /// their colors from its type's classes (.document-tab-level, ...); these are the plain
         /// ones, for a type the theme has none for.
         ///@{
-        StyleRef documentsStyleRef {};          ///< the bar and the active document's panels, a column
-        StyleRef documentBarStyleRef {};        ///< the bar: its row over the line
-        StyleRef documentRowStyleRef {};        ///< the tabs, "+" and the list
-        StyleRef documentTabBarStyleRef {};     ///< the tabs and "+"
-        StyleRef documentTabStyleRef {};
-        StyleRef documentNameStyleRef {};       ///< a tab's icon and name
-        StyleRef documentExtensionStyleRef {};  ///< ".level", after the name
-        StyleRef documentMarkStyleRef {};       ///< the slot for the close button or the unsaved dot
-        StyleRef documentCloseStyleRef {};
-        StyleRef documentDirtyStyleRef {};      ///< the unsaved-changes dot
-        StyleRef documentLineStyleRef {};       ///< under the bar, in the active document's color
-        StyleRef documentNewStyleRef {};        ///< "+"
-        StyleRef documentListStyleRef {};       ///< "N open", listing every document
-        StyleRef titleBarDocumentsStyleRef {};  ///< a document bar in a title bar (DocumentBar)
         ///@}
 
-        StyleRef dockContainerStyleRef {};       ///< a docking container
-        StyleRef dockContainerMainStyleRef {};   ///< a main window's docking area, with a side gutter
-        StyleRef dockSplitHorzStyleRef {};   ///< horizontal flex row (split into left / right)
-        StyleRef dockSplitVertStyleRef {};   ///< vertical flex column (split into top / bottom)
-        StyleRef dockSizerHorzStyleRef {};   ///< vertical bar between left / right panes
-        StyleRef dockSizerVertStyleRef {};   ///< horizontal bar between top / bottom panes
-        StyleRef dockLeafStyleRef {};        ///< vertical flex: [tab bar][content]
-        StyleRef dockContentStyleRef {};     ///< content area holding the selected panel's draw()
 
-        StyleRef settingsPageSelectionRef {};   ///< the settings page list (.settings-page-selection)
-        StyleRef settingsPageStyleRef     {};   ///< settings page body - dock-content layout + left padding off the sizer
-        StyleRef settingsSizerStyleRef    {};   ///< between the page list and the page: a 1px line, lit while hovered
         StyleRef shortcutButtonStyleRef   {};   ///< ShortcutButton: a flat row of keycaps
         StyleRef keycapStyleRef           {};   ///< a key in a ShortcutButton
         StyleRef shortcutMutedStyleRef    {};   ///< a ShortcutButton's "Unassigned" and the comma between a chord's steps
@@ -631,8 +381,6 @@ namespace tachyon
         IconID treeArrowRight    = IconID::Invalid; ///< tree expander: collapsed
         IconID treeArrowDown     = IconID::Invalid; ///< tree expander: expanded
 
-        IconID sortArrowUpIcon = IconID::Invalid;   ///< table header: sorted descending
-        IconID sortArrowDownIcon = IconID::Invalid; ///< table header: sorted ascending
 
         IconID tabCloseIcon = IconID::Invalid; ///< a tab's close button
         IconID menuCheckIcon = IconID::Invalid; ///< marks the current/checked item in a menu
@@ -650,7 +398,6 @@ namespace tachyon
         IconID removeIcon = IconID::Invalid; ///< list / dictionary Field(): remove a row
 
         IconID dragHandleIcon = IconID::Invalid;  ///< three-bar grip of a reorderable list / tree row
-        IconID dockIcon = IconID::Invalid;        ///< returns a torn-off panel to its dock
         IconID eyedropperIcon = IconID::Invalid;  ///< picks a color from the screen
         IconID alertIcon      = IconID::Invalid;  ///< message severity: warning
         IconID powerIcon      = IconID::Invalid;  ///< message severity: quitting
@@ -664,76 +411,23 @@ namespace tachyon
         IconID windowMinimizeIcon = IconID::Invalid; ///< title bar: minimize
         IconID windowMaximizeIcon = IconID::Invalid; ///< title bar: maximize
         IconID windowRestoreIcon  = IconID::Invalid; ///< title bar: restore
-        IconID timelineStartIcon    = IconID::Invalid; ///< Timeline: go to the start
-        IconID timelineStepBackIcon = IconID::Invalid; ///< Timeline: a frame back
         IconID timelinePlayIcon     = IconID::Invalid; ///< Timeline: play (filled)
         IconID timelinePauseIcon    = IconID::Invalid; ///< Timeline: pause (filled)
-        IconID timelineStepIcon     = IconID::Invalid; ///< Timeline: a frame on
-        IconID timelineEndIcon      = IconID::Invalid; ///< Timeline: go to the end
-        IconID timelineLoopIcon     = IconID::Invalid; ///< Timeline: loop
-        IconID timelinePrevKeyIcon  = IconID::Invalid; ///< TimelineEditor: the previous key
-        IconID timelineNextKeyIcon  = IconID::Invalid; ///< TimelineEditor: the next key
-        IconID timelineSnapIcon     = IconID::Invalid; ///< TimelineEditor: snap (a magnet)
-        IconID timelineZoomInIcon   = IconID::Invalid; ///< TimelineEditor: zoom in
-        IconID timelineZoomOutIcon  = IconID::Invalid; ///< TimelineEditor: zoom out
         IconID timelineEyeIcon      = IconID::Invalid; ///< TimelineEditor: a group shown
         IconID timelineEyeOffIcon   = IconID::Invalid; ///< TimelineEditor: a group hidden
-        IconID timelineLockIcon     = IconID::Invalid; ///< TimelineEditor: a group locked
-        IconID timelineUnlockIcon   = IconID::Invalid; ///< TimelineEditor: a group unlocked
-        IconID timelineKeyIcon      = IconID::Invalid; ///< TimelineEditor: add a key (a diamond)
-        IconID timelineAudioIcon    = IconID::Invalid; ///< TimelineEditor: an audio track
-        IconID timelineEventsIcon   = IconID::Invalid; ///< TimelineEditor: an events track (a flag)
         IconID linkIcon             = IconID::Invalid; ///< EdgesField / CornersField: the sides are linked (a chain)
-        IconID curveFrameAllIcon    = IconID::Invalid; ///< CurveField's editor: show all the keys (four corners)
-        IconID curveConstantIcon    = IconID::Invalid; ///< its interpolations: a step
-        IconID curveLinearIcon      = IconID::Invalid; ///< straight lines
-        IconID curveBezierIcon      = IconID::Invalid; ///< a smooth curve
-        IconID viewportSelectIcon   = IconID::Invalid; ///< Viewport's tools: select (a pointer)
-        IconID viewportMoveIcon     = IconID::Invalid; ///< move (four arrows)
-        IconID viewportRotateIcon   = IconID::Invalid; ///< rotate (a turning arrow)
-        IconID viewportScaleIcon    = IconID::Invalid; ///< scale (a corner pulled out)
         IconID unlinkIcon           = IconID::Invalid; ///< and each is its own (a broken chain)
         ///@}
 
         // Line colors, from the palette's custom properties.
         tachyon::VisualColorStyleIndex lineGrayStyle;          ///< --text-3
-        tachyon::VisualColorStyleIndex lineYellowStyle;        ///< --warn
-        tachyon::VisualColorStyleIndex lineWhiteStyle;         ///< --text-1
         tachyon::VisualColorStyleIndex lineDarkStyle;          ///< --bg-app
-        tachyon::VisualColorStyleIndex treeGuideLineStyle;     ///< --tree-guide: tree guide lines (transparent: none)
         tachyon::VisualColorStyleIndex dividerHoverLineStyle; ///< a hovered divider drawn as a line (label sizer)
         tachyon::VisualColorStyleIndex nanTextColor;          ///< a number field's NaN
-        /// TimelineEditor's keys: a key, its edge, a selected key and its edge, a group's
-        /// summary key, and an audio clip's waveform.
-        tachyon::VisualColorStyleIndex timelineKeyColor, timelineKeyEdgeColor, timelineKeySelectedColor,
-                                       timelineKeySelectedEdgeColor, timelineSummaryKeyColor, timelineWaveColor;
-        /// A curve editor's: the plot's grid, its major lines and its lines at zero; a key's edge
-        /// (the plot's color); a selected key and its tangent handles.
-        tachyon::VisualColorStyleIndex curveGridColor, curveGridMajorColor, curveZeroColor, curveKeyEdgeColor,
-                                       curveSelectedKeyColor, curveHandleColor;
-        /// A state machine's transitions: an arrow, a hovered one, a selected one; and the mark
-        /// of its initial state.
-        tachyon::VisualColorStyleIndex nodeTransitionColor, nodeTransitionHoverColor, nodeTransitionSelectedColor,
-                                       nodeInitialStateColor;
-        /// A channel's color by CurveChannelColor, and the same at 55% for the channels not
-        /// being edited.
-        tachyon::VisualColorStyleIndex curveChannelColors[5] {}, curveChannelFadedColors[5] {};
         tachyon::color4b               scrim {};              ///< dims a window under its modal dialog (fading in and out)
         /// --disabled-opacity: a disabled control, with all its parts, is drawn this opaque,
         /// unless its style sets an opacity for :disabled.
         float                          disabledOpacity = 0.4f;
-        /// How strongly a node view's colors show, each over what's under it (0 to 1): a node's
-        /// header and the line under it over --node-bg, a state's fill and border over
-        /// --node-bg, and a frame's box, title bar and border over the canvas.
-        /// --node-header-tint, --node-header-line-tint, --state-tint, --state-border-tint,
-        /// --frame-fill-tint, --frame-band-tint, --frame-border-tint.
-        struct NodeTints
-        {
-            float header = 0.24f, headerLine = 0.38f;
-            float state = 0.26f, stateBorder = 0.50f;
-            float frameFill = 0.07f, frameBand = 0.20f, frameBorder = 0.45f;
-        };
-        NodeTints                      nodeTints {};
         /// An invalid control's border color (--error) and the halo around it (--invalid-halo).
         tachyon::color4b               invalidColor {};
         tachyon::VisualShadow          invalidHalo {};
@@ -747,7 +441,6 @@ namespace tachyon
         tachyon::VisualColorStyleIndex accentColor, panelColor;          ///< a selected swatch's ring and gap
         tachyon::VisualColorStyleIndex treeDropIndicatorStyle; ///< drop indicator lines + closed-branch outline
 
-        tachyon::VisualColorStyleIndex marqueeFillColorStyle; ///< selection-marquee fill (fixed translucent blue)
         tachyon::VisualColorStyleIndex imageFillColorStyle;   ///< a texture stretched over a quad (RenderQuad with an image)
         tachyon::VisualColorStyleIndex clearColorStyle;       ///< fully transparent
         tachyon::VisualColorStyleIndex tooltipArrowFill;      ///< --tooltip-bg: a tooltip's arrow
@@ -756,22 +449,6 @@ namespace tachyon
         tachyon::VisualColorStyleIndex popupArrowLine;        ///< --line-strong: its edges
         tachyon::VisualColorStyleIndex invalidLine;           ///< --error: an error tooltip's arrow edges, a field's error icon
 
-        /// Table row height in pixels, measured from real font metrics in ComputeRowMetrics.
-        /// Must match the rendered rows exactly, or the max scroll oscillates.
-        int32_t tableRowHeight = 0;
-
-        /// @name Tree table metrics
-        /// Pixels, read from the stylesheet in ComputeRowMetrics; a theme that omits one gets
-        /// the measured text line height.
-        ///@{
-        int32_t treeTableIndent        = 0; ///< per indent level
-        int32_t treeTableExpanderWidth = 0; ///< the expander column (arrow or leaf spacer)
-        int32_t treeTableIconSize      = 0; ///< a node's icon
-        int32_t treeTableArrowGlyphSize = 0; ///< the expander arrow
-        ///@}
-
-        /// Node-view grid pitch: half a property row, measured in ComputeRowMetrics.
-        int32_t nodeGridSize = 0;
 
     public:
         /// Registers the styles built in code (fieldElementGroupStyleRef, the empty*StyleRefs)

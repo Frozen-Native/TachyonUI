@@ -2,8 +2,14 @@
 
 #include <gui_controls/gui_application.h>
 #include <gui_dialogs/gui_dialogs.h>
+#include <app_controls/gui_app_controls.h>
 #include <gui_controls/controls_toolbar_dock.h>
 #include <gui_core/input/gui_pointer_drag.h>
+#include <gui_curves/gui_curves.h>
+#include <gui_color/gui_color.h>
+#include <gui_views/gui_views.h>
+#include <gui_nodes/gui_nodes.h>
+#include <gui_docking/gui_docking.h>
 
 #include "scene.h"
 #if TACHYON_VULKAN || TACHYON_D3D12 || TACHYON_SDLGPU || TACHYON_METAL
@@ -20,8 +26,7 @@
 namespace tachyon
 {
     enum class CommandMode : uint32_t;
-    struct FileEntry;
-    class  MemoryFileSystem;
+    namespace app_controls { struct FileEntry; class MemoryFileSystem; }
     // Each panel's own view (panel_*.cpp): two panels of a kind don't share it.
     struct FilesPanel;
     struct HierarchyPanel;
@@ -87,7 +92,7 @@ namespace tachyon
     {
         ID          windowID    = ID::Invalid();
         ID          documentsID = ID::Invalid();
-        DocumentSet documents;
+        docking::DocumentSet documents;
         int2        spawnPosition {};      // screen pixels, used on the first frame only
         bool        positioned = false;    // once true, the OS manages the position
     };
@@ -117,7 +122,7 @@ namespace tachyon
         struct SettingsView
         {
             IDManager*         ids = nullptr;   // its pages' static IDs and the Reset dialog's go back to it
-            SettingsPanelState settings;
+            views::SettingsPanelState settings;
 
             // The theme editor on the Appearance page: its search, which categories are open,
             // and the Reset dialog.
@@ -140,29 +145,29 @@ namespace tachyon
                 // Category-list VirtualTreeView. Rows / visible rows are rebuilt each frame;
                 // catInternalMulti is the table's sub-range selection, mapped to/from
                 // catSelection's IDs.
-                std::vector<TreeViewRow> catRows;
+                std::vector<views::TreeViewRow> catRows;
                 std::vector<int>         catVisibleIdx;
-                TableState               catTableState;
+                views::TableState               catTableState;
                 MultiSelectState         catInternalMulti;
 
                 // Must persist across frames: the column-sizer double-click handler
                 // holds &column.internal.maxContentWidth and fires after OnGUI returns.
                 struct VisRow { uint32_t mode; uint32_t entryIdx; };
-                std::vector<VirtualTableColumn> columns;         // persistent column template (built once)
-                std::vector<VirtualTableColumn> activeColumns;   // per-frame active subset (Context dropped in single-category view)
+                std::vector<views::VirtualTableColumn> columns;         // persistent column template (built once)
+                std::vector<views::VirtualTableColumn> activeColumns;   // per-frame active subset (Context dropped in single-category view)
                 std::vector<VisRow>             visRows;
                 // Filter fingerprint: visRows are rebuilt only when it changes. A mask
                 // of 0 never occurs, so it forces a rebuild on the first frame.
                 uint64_t                        filterMask = 0;
                 std::string                     filterQuery;
-                TableState                      tableState;      // Category/Command/Shortcut
+                views::TableState                      tableState;      // Category/Command/Shortcut
             } shortcuts;
 
             ~SettingsView()
             {
                 if (!ids)
                     return;
-                for (const SettingsPanelState::Page& page : settings.pages)
+                for (const views::SettingsPanelState::Page& page : settings.pages)
                     ids->ReleaseStaticID(page.id);
                 if (themeEditor.resetDialogID != ID::Invalid())
                     ids->ReleaseStaticID(themeEditor.resetDialogID);
@@ -180,9 +185,9 @@ namespace tachyon
             bool         isOpen      = true;
             IconID       icon        = IconID::Invalid;
             tachyon::ID  id          = tachyon::ID::Invalid();
-            // Descendant count. Recomputed by TreeUtils::RebuildTreeIndex after edits.
+            // Descendant count. Recomputed by views::TreeUtils::RebuildTreeIndex after edits.
             int          skipCount   = 0;
-            // Guide-line metadata (also recomputed by TreeUtils::RebuildTreeIndex):
+            // Guide-line metadata (also recomputed by views::TreeUtils::RebuildTreeIndex):
             //   ancestorLineMask - bit d set iff the ancestor at depth d+1 has
             //       a next sibling, so its connector line passes this row at column d.
             //   isLastSibling    - last child of its parent; the own-depth guide
@@ -191,7 +196,7 @@ namespace tachyon
             bool         isLastSibling    = true;
         };
 
-        CommandMode     nodeViewMode = CommandMode::Default;   // the node view's shortcuts; copied into each NodeView's commandMode
+        CommandMode     nodeViewMode = CommandMode::Default;   // the node view's shortcuts; copied into each nodes::NodeView's commandMode
         CommandMode     stateMachineMode = CommandMode::Default;   // the state machines' shortcuts (Delete)
         CommandMode     hierarchyMode = CommandMode::Default;      // a Hierarchy's shortcuts while its tree has the focus
         CommandID       hierarchyDelete{};
@@ -326,10 +331,10 @@ namespace tachyon
         uint64_t         ProgressLook();
         // The timeline editor demo: its tracks, set up the first time it's drawn. Each Timeline
         // panel shows them with a view of its own.
-        TimelineData     animation;
+        app_controls::TimelineData     animation;
         bool             animationSeeded = false;
         /// The Curves panels' curves: the animated sphere's, their playhead the timeline's.
-        CurveData        animationCurves;
+        curves::CurveData        animationCurves;
         // The scene the Viewport panels show (each from its own camera): its shapes, the one
         // picked, and what draws them.
         std::vector<SceneObject> sceneObjects;
@@ -380,12 +385,12 @@ namespace tachyon
             }();
             // CurveField demos: a falloff, and a color's red, green and blue curves.
             // Each Inspector shows them with views of its own.
-            tachyon::CurveData demoCurve;
-            tachyon::CurveData demoColorCurves;
+            tachyon::curves::CurveData demoCurve;
+            tachyon::curves::CurveData demoColorCurves;
             bool               curvesSeeded = false;
             // Plot demo: the demo image's levels, its R, G and B counted into 64 bins.
-            tachyon::PlotData  demoLevels;
-            int                demoLevelsKind = 1;      // a PlotSeriesKind: bars, area or line
+            tachyon::curves::PlotData  demoLevels;
+            int                demoLevelsKind = 1;      // a curves::PlotSeriesKind: bars, area or line
             bool               demoLevelsLog = false;
             int listSelected = 0;
 
@@ -448,16 +453,16 @@ namespace tachyon
             ID textBoxId1 { ID::Invalid() };
             ID textBoxId2 { ID::Invalid() };
 
-            // The NodeView panels' graph; each panel has a view of it of its own (NodeGraphPanel).
-            NodeGraph nodeGraph;
+            // The nodes::NodeView panels' graph; each panel has a view of it of its own (NodeGraphPanel).
+            nodes::NodeGraph nodeGraph;
             bool      nodeFramesSeeded = false;   // the "Inputs" frame, put round its nodes once they're laid out
             // The StateMachine panels' machines: an enemy's behaviour, and the machine its Combat
             // state holds. Each panel has its views of them, and which it shows (StateMachinePanel).
-            NodeGraph enemyMachine;
-            NodeGraph combatMachine;
+            nodes::NodeGraph enemyMachine;
+            nodes::NodeGraph combatMachine;
             // What an edit made outside every view (undo, redo) goes through; the views of the
             // graph catch up by its revision.
-            NodeViewState noView;
+            nodes::NodeViewState noView;
             bool     stateMachinesSeeded = false;
             uint32_t stateMachineSteps = 0;         // Step takes the transitions out of a state in turn
             // When each machine (Enemy, Combat) entered the state it's in, in seconds on the
@@ -476,7 +481,7 @@ namespace tachyon
             bool exitRequested = false;   // Exit with unsaved documents, or with work running: asking
             ID   exitWindow    = ID::Invalid();   // the window asking
             ID   exitDialogID  = ID::Invalid();
-            std::unordered_map<const Document*, bool> exitSave;   // the unsaved documents: saved on Save all, checked
+            std::unordered_map<const docking::Document*, bool> exitSave;   // the unsaved documents: saved on Save all, checked
             bool quitDontAsk   = false;   // quitting with work running doesn't ask again
             bool exitForTasks  = false;   // captures: the question about the work running, though documents are unsaved
             // Deleting several hierarchy objects: asking, about these, in that panel.
@@ -492,7 +497,7 @@ namespace tachyon
             std::string openErrorDetails;
             ID   openErrorWindow = ID::Invalid();
             ID   reloadDialogID = ID::Invalid();
-            Document* reloadDocument = nullptr;
+            docking::Document* reloadDocument = nullptr;
             ID   reloadWindow = ID::Invalid();
 
             // Values bound by the node properties' renderBody lambdas.
@@ -680,13 +685,13 @@ namespace tachyon
 
             // Documents, each with its own panels; the first holds the full DockingContainer demo
             ID            documentsID { ID::Invalid() };
-            DocumentSet   documents;
-            Document*     closingDocument = nullptr; // asked about its unsaved changes
-            DocumentSet*  closingSet      = nullptr; // the set it's in
+            docking::DocumentSet   documents;
+            docking::Document*     closingDocument = nullptr; // asked about its unsaved changes
+            docking::DocumentSet*  closingSet      = nullptr; // the set it's in
             std::vector<std::unique_ptr<DocumentWindow>> documentWindows;   // documents dragged out
             bool          mainWindowOpen = true;
-            ToastID       uploadToast = 0;          // the demo upload, its progress moving
-            std::vector<ToastID> demoToasts;        // the demo's toasts, taken away when shown again
+            dialogs::ToastID       uploadToast = 0;          // the demo upload, its progress moving
+            std::vector<dialogs::ToastID> demoToasts;        // the demo's toasts, taken away when shown again
             float         uploadStart = 0.0f;       // when it started, frame time in seconds
             bool          inspectorUnsaved = true;  // the Inspector's banners
             bool          inspectorReadOnly = true;
@@ -699,7 +704,7 @@ namespace tachyon
 
             // The title bar's layout picker: the built-in layouts, the saved ones, and the file
             // types' ones (kept in the saved UI state).
-            LayoutPresets layoutPresets;
+            docking::LayoutPresets layoutPresets;
             ID            pendingLayoutDocument { ID::Invalid() };   // given pendingLayoutName next frame
             std::string   pendingLayoutName;
             ID            namingLayoutDocument { ID::Invalid() };    // "Save layout as...": asking for a name
@@ -745,11 +750,25 @@ namespace tachyon
         }
 
         void OnGUI() override;
+        /// The dialogs' state: toasts, message dialogs, progress.
+        dialogs::Context dialogContext;
+        /// The color controls' state: their pickers, gradient swatches.
+        color::Context colorContext;
+        /// The views' state: lists, trees, grids, tables, the settings panel.
+        views::Context viewsContext;
+        /// The node views' state.
+        nodes::Context nodesContext;
+        /// Docking's state: the panels' floating windows, tab and document drags.
+        docking::Context dockingContext;
+        /// The curves' state: curve fields, the curve editor, plots.
+        curves::Context curvesContext;
+        /// The app-level controls' state: the timeline and the viewport.
+        app_controls::Context controlsContext;
 
     private:
         // Settings pages (panel_settings.cpp). InitSettingsPages() runs once after
         // icon registration. Appearance mutates global state (theme, font scale).
-        ID   CreateSettingsPanel(std::unordered_map<ID, Panel>& panels, std::string title);
+        ID   CreateSettingsPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
         /// A Settings panel's pages, with static IDs of its own.
         void InitSettingsPages(SettingsView& view);
         void RenderSettingsAppearance(SettingsView& view);
@@ -760,7 +779,7 @@ namespace tachyon
         void SetFontScale(float percent);
         void RenderSettingsShortcuts(SettingsView::Shortcuts& page);
         /// A table's selection mode as a "Select" label and a Row | Cell segmented control.
-        void SelectionModeSwitch(TableSelectionMode& mode);
+        void SelectionModeSwitch(views::TableSelectionMode& mode);
         /// Reduced motion as settingsMotionIndex says.
         void ApplyMotionSetting();
         /// The wheel mode settingsWheelIndex says.
@@ -775,8 +794,8 @@ namespace tachyon
         // Dock-panel body renderers (one per panel_*.cpp), called each frame
         // while the panel is the active tab.
         void RenderReorderablePanel(ReorderablePanel& panel);
-        void RenderTimelinePanel(TimelineViewState& view);
-        void RenderCurvesPanel(CurveViewState& view);
+        void RenderTimelinePanel(app_controls::TimelineViewState& view);
+        void RenderCurvesPanel(curves::CurveViewState& view);
         void RenderSketchPanel(SketchPanel& panel);
         void EraseSketchAt(float2 at, float radius);
         /// The Appearance page's theme editor: the theme's colors and sizes by category, each
@@ -790,7 +809,7 @@ namespace tachyon
         /// history.
         void SeedAnimation();
         /// A Timeline panel's view of the tracks: its first selection, "+" and the rows' menu.
-        void SetUpTimelineView(TimelineViewState& view);
+        void SetUpTimelineView(app_controls::TimelineViewState& view);
         /// The Curves panel's channels: the sphere's position, rotation and scale.
         void SeedAnimationCurves();
         /// The Inspector's curves: a falloff, and a color's channels; their edits on the undo history.
@@ -807,33 +826,33 @@ namespace tachyon
         /// Deletes `nodes` from `panel`'s tree; several, it asks first (unless told not to this session).
         void RequestHierarchyDelete(HierarchyPanel& panel, std::vector<ID> nodes);
         void AskBeforeDeleting(ID window);
-        ID   CreateNodeGraphPanel(std::unordered_map<ID, Panel>& panels, std::string title);
+        ID   CreateNodeGraphPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
         void RenderNodeViewPanel(NodeGraphPanel& panel);
-        /// A NodeView panel's view of the graph: its menus, what its selection shows, its shortcuts.
-        void SetUpNodeGraphView(NodeViewState& view);
+        /// A nodes::NodeView panel's view of the graph: its menus, what its selection shows, its shortcuts.
+        void SetUpNodeGraphView(nodes::NodeViewState& view);
         /// The StateMachine panel: the enemy's machine, or Combat's once opened; Step and Restart.
-        ID   CreateStateMachinePanel(std::unordered_map<ID, Panel>& panels, std::string title);
+        ID   CreateStateMachinePanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
         void RenderStateMachinePanel(StateMachinePanel& panel);
         void SeedStateMachines();
         /// Removes the machine's selected states (in `view`), their transitions with them, and
         /// its selected transitions, as one edit.
-        void DeleteSelectedStates(NodeViewRef view);
-        /// A reroute (NodeModel::reroute) in `color`, unwired, its dot on the grid point
+        void DeleteSelectedStates(nodes::NodeViewRef view);
+        /// A reroute (nodes::NodeModel::reroute) in `color`, unwired, its dot on the grid point
         /// nearest `at` (node.pos space).
-        NodeModel RerouteNode(float2 at, color4f color);
+        nodes::NodeModel RerouteNode(float2 at, color4f color);
         /// Removes the nodes selected in `view`, their wires with them, and its selected
         /// frames, as one edit.
-        void DeleteSelectedNodes(NodeViewState& view);
+        void DeleteSelectedNodes(nodes::NodeViewState& view);
         /// A frame round the nodes and frames selected in `view`, then selected itself.
-        void GroupSelection(NodeViewState& view);
+        void GroupSelection(nodes::NodeViewState& view);
         /// The kinds of node the canvas menu adds.
         enum class GraphNodeKind { Value, Math, Noise, Switch };
         /// Adds a node of `kind` with its top-left at `at` (node.pos space), as one edit.
-        void AddGraphNode(NodeViewState& view, GraphNodeKind kind, float2 at);
-        /// The NodeView / StateMachine panel whose canvas has the keyboard: what their
+        void AddGraphNode(nodes::NodeViewState& view, GraphNodeKind kind, float2 at);
+        /// The nodes::NodeView / StateMachine panel whose canvas has the keyboard: what their
         /// shortcuts (F, Home, Delete, Ctrl+G) act on. Null when none has.
-        NodeViewState*   FocusedGraphView();
-        NodeViewRef      FocusedMachineView();   ///< valid only while FocusedStateMachine() isn't null
+        nodes::NodeViewState*   FocusedGraphView();
+        nodes::NodeViewRef      FocusedMachineView();   ///< valid only while FocusedStateMachine() isn't null
         StateMachinePanel* FocusedStateMachine();
 
         void RenderBoxTestPanel();
@@ -883,26 +902,26 @@ namespace tachyon
         /// The title bar of `window`, with the tabs of `documents` (their bar is `documentsID`),
         /// and under it the menus for the active document; `withSearch` adds the command search
         /// (one window has it).
-        void RenderMainMenu(ID window, ID documentsID, DocumentSet& documents, bool withSearch = true);
+        void RenderMainMenu(ID window, ID documentsID, docking::DocumentSet& documents, bool withSearch = true);
         /// The title bar's layout picker for the active document of `documents`.
-        void RenderLayoutMenu(DocumentSet& documents);
+        void RenderLayoutMenu(docking::DocumentSet& documents);
         /// While "Save layout as..." waits, in the window asking: the name to save it as.
-        void AskLayoutName(DocumentSet& documents);
+        void AskLayoutName(docking::DocumentSet& documents);
         /// The layouts a document can be given; the file types' ones are set here, and may be
         /// changed by the saved UI state.
         void AddBuiltInLayouts();
         /// Gives a document the layout of that name, making the panels it lacks. False when
         /// there's none of that name or it can't be applied.
-        bool ApplyLayoutPreset(Document& document, std::string_view name);
+        bool ApplyLayoutPreset(docking::Document& document, std::string_view name);
         /// The layout picked last frame, given to its document before the documents are built.
         void ApplyPendingLayout();
         /// The document with that ID, in any window; null when it's gone.
-        Document* FindShowcaseDocument(ID id);
+        docking::Document* FindShowcaseDocument(ID id);
         /// The documents of the main window `windowID` is; the first open one's for another.
-        DocumentSet& DocumentsOfWindow(ID windowID);
+        docking::DocumentSet& DocumentsOfWindow(ID windowID);
         /// A file opened in `set` as a document (its type's layout, if it has one), or brought to
         /// the front when it's open already; `icon` for a type the showcase has none for.
-        void OpenFileAsDocument(DocumentSet& set, std::string_view fileName, IconID icon);
+        void OpenFileAsDocument(docking::DocumentSet& set, std::string_view fileName, IconID icon);
         /// State on the left, the active document in `documents`, frame time on the right.
         void RenderStatusBar();
         /// The frame timings the status bar and the Profiler show, and whether they take new
@@ -923,27 +942,27 @@ namespace tachyon
         void AskBeforeReloading(ID window);
         void TellOpenFailed(ID window);
         /// The documents with unsaved changes, in every window.
-        std::vector<Document*> UnsavedDocuments();
+        std::vector<docking::Document*> UnsavedDocuments();
         /// Saves a document (the showcase only marks it saved).
-        void SaveShowcaseDocument(Document& document);
+        void SaveShowcaseDocument(docking::Document& document);
 
         /// A panel the showcase knows by its title ("Viewport", "Inspector", ...), added to
         /// `layout`. A change made in it rebuilds the other panels showing the same data.
-        ID   CreateShowcasePanel(DockingLayout& layout, std::string_view title);
+        ID   CreateShowcasePanel(docking::DockingLayout& layout, std::string_view title);
         /// Help > Show Notifications: a toast of each kind.
         void ShowDemoToasts();
         /// Moves the demo upload's progress bar along.
         void UpdateDemoToasts();
         /// A document of `kind` with its panels (the samples by name), added to `set`.
-        Document& CreateShowcaseDocument(DocumentSet& set, std::string name, std::string extension, std::string kind);
+        docking::Document& CreateShowcaseDocument(docking::DocumentSet& set, std::string name, std::string extension, std::string kind);
         /// On the first frame: the documents as they were saved, else the samples.
         void MakeShowcaseDocuments();
         /// A document's panels: `main`, and `side` docked to its right.
-        void FillDocument(Document& document, std::string_view main, std::string_view side);
+        void FillDocument(docking::Document& document, std::string_view main, std::string_view side);
         /// While an unsaved document of `set` waits to close: asks whether to save or discard its changes.
-        void AskBeforeClosingDocument(DocumentSet& set);
+        void AskBeforeClosingDocument(docking::DocumentSet& set);
         /// A set's "+", its unsaved-changes question and its tear-off into a window of its own.
-        void SetUpDocuments(DocumentSet& documents);
+        void SetUpDocuments(docking::DocumentSet& documents);
         /// The windows documents were dragged out to, each with the main window's chrome.
         void RenderDocumentWindows();
         /// `window` into `fullscreen` (Fullscreen or ExclusiveFullscreen), or out of fullscreen when in it.
@@ -952,17 +971,17 @@ namespace tachyon
         ID FullscreenTarget() const;
 
         /// The panels with data of their own, each made with its own (and added to `panels`).
-        ID CreateFilesPanel(std::unordered_map<ID, Panel>& panels, std::string title);
-        ID CreateHierarchyPanel(std::unordered_map<ID, Panel>& panels, std::string title);
-        ID CreateInspectorPanel(std::unordered_map<ID, Panel>& panels, std::string title);
-        ID CreateLogPanel(std::unordered_map<ID, Panel>& panels, std::string title);
-        ID CreateViewportPanel(std::unordered_map<ID, Panel>& panels, std::string title);
-        ID CreateTablePanel(std::unordered_map<ID, Panel>& panels, std::string title);
-        ID CreateFrozenTablePanel(std::unordered_map<ID, Panel>& panels, std::string title);
-        ID CreateTreeTablePanel(std::unordered_map<ID, Panel>& panels, std::string title);
-        ID CreateSketchPanel(std::unordered_map<ID, Panel>& panels, std::string title);
-        ID CreateProfilerPanel(std::unordered_map<ID, Panel>& panels, std::string title);
-        ID CreateReorderablePanel(std::unordered_map<ID, Panel>& panels, std::string title);
+        ID CreateFilesPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
+        ID CreateHierarchyPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
+        ID CreateInspectorPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
+        ID CreateLogPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
+        ID CreateViewportPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
+        ID CreateTablePanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
+        ID CreateFrozenTablePanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
+        ID CreateTreeTablePanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
+        ID CreateSketchPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
+        ID CreateProfilerPanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
+        ID CreateReorderablePanel(std::unordered_map<ID, docking::Panel>& panels, std::string title);
 
         void EnableFilesPanel(FilesPanel& panel);
         void DisableFilesPanel(FilesPanel& panel);
@@ -976,7 +995,7 @@ namespace tachyon
         IconID FileIcon(const FilesPanel& panel, std::string_view name, bool isFolder, bool open = false);
         /// The folder tree's folder icon, open or closed.
         IconID TreeFolderIcon(bool open) const;
-        IconID FileIcon(const FilesPanel& panel, const FileEntry& file, bool open = false);
+        IconID FileIcon(const FilesPanel& panel, const app_controls::FileEntry& file, bool open = false);
 
         // Build/tear down panel data; wired into CreatePanel's onEnable/onDisable.
         void EnableHierarchyPanel(HierarchyPanel& panel);
@@ -989,11 +1008,11 @@ namespace tachyon
         std::vector<std::weak_ptr<FilesPanel>> m_filesPanels;
         // What every Files panel shows, and what every Hierarchy panel shows: made by the first
         // one to show, kept while any of them is open.
-        std::weak_ptr<MemoryFileSystem> m_files;
+        std::weak_ptr<app_controls::MemoryFileSystem> m_files;
         std::weak_ptr<HierarchyScene>   m_hierarchyScene;
         // The Viewport panels made, whose torn-off toolbars are emitted each frame.
         std::vector<std::weak_ptr<ViewportPanel>> m_viewportPanels;
-        // The NodeView and StateMachine panels made: their shortcuts act on the one with the focus.
+        // The nodes::NodeView and StateMachine panels made: their shortcuts act on the one with the focus.
         std::vector<std::weak_ptr<NodeGraphPanel>>    m_nodeGraphPanels;
         std::vector<std::weak_ptr<StateMachinePanel>> m_stateMachinePanels;
         /// A panel made by CreateShowcasePanel, by the data it shows. `alive` goes with the
@@ -1006,7 +1025,7 @@ namespace tachyon
         };
         std::vector<PanelOnData> m_panelsOnData;
         /// The panel of `title`, made by its own Create...Panel.
-        ID   MakeShowcasePanel(DockingLayout& layout, std::string_view title);
+        ID   MakeShowcasePanel(docking::DockingLayout& layout, std::string_view title);
         std::vector<std::string> m_startPanels;
         std::vector<std::string> m_floatPanels;   // --float: start in their own windows
         std::filesystem::path    m_filesRoot;     // --files
@@ -1039,7 +1058,7 @@ namespace tachyon
             ID            windowID    = ID::Invalid();
             ID            areaID      = ID::Invalid();  // the area the panel is in
             ID            scrollID    = ID::Invalid();  // the area paged through: the panel's that hides the most
-            DockingLayout layout;                       // holds the panel being captured
+            docking::DockingLayout layout;                       // holds the panel being captured
             ID            panelID     = ID::Invalid();
             size_t        theme       = 0;
             size_t        loadedTheme = size_t(-1);
@@ -1052,7 +1071,7 @@ namespace tachyon
             ID            targetID    = ID::Invalid();
             ID            targetWindowID = ID::Invalid();   // the window it's in: the capture's, or one opened in it
             // A document window's documents, its own, made on first use.
-            DocumentSet   documents;
+            docking::DocumentSet   documents;
             ID            documentsID = ID::Invalid();
             // The States board's text fields and dropdowns, one per cell.
             std::vector<std::string> stateTexts;

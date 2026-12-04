@@ -8,12 +8,12 @@
 #include <gui_controls/subsystems/gui_button_group_subsystem.h>
 #include <gui_controls/subsystems/gui_subsystem_state.h>
 #include <gui_controls/subsystems/gui_reorderable_subsystem.h>
-#include <gui_controls/subsystems/gui_color_picker_subsystem.h>
-#include <gui_controls/subsystems/gui_gradient_editor_subsystem.h>
+#include <gui_color/gui_color.h>
 #include <gui_controls/gui_menu_manager.h>
 #include <gui_core/state/gui_state_atomic_values.h>
 #include <gui_core/state/gui_state_manager.h>
 #include <gui_core/gui_id_manager.h>
+#include <gui_views/gui_views.h>
 
 #include "headless_gui_app.h"
 
@@ -53,36 +53,42 @@ namespace tachyon
     // indices they held must be dropped, or they'd draw (and write) through
     // slots the new theme reuses.
     // ---------------------------------------------------------------------
-    TEST(ColorPickerSubsystemTest, ForgetStylesDropsEveryHeldStyle)
+    TEST(ColorContextTest, AThemeLoadDropsEveryHeldStyle)
     {
-        FramePipeline frame;
-        ColorPickerSubsystem sub(frame);
+        HeadlessGUIApp app;
+        ASSERT_TRUE(app.Initialize());
+        color::Context context;
+        color::GetStyles(app, context);   // looked up at this load
         const ID swatch = ID{ .value{ .integer = 42 } };
-        sub.ClaimSwatchStyle(swatch) = VisualColorStyleIndex(5);
-        sub.State().hueStrip = VisualColorStyleIndex(7);
-        sub.State().gradientStyles[2] = VisualColorStyleIndex(9);
-        sub.State().originalStyle = VisualColorStyleIndex(11);
+        context.gradientSwatches.Claim(swatch).index = VisualColorStyleIndex(5);
+        context.picker.hueStrip          = VisualColorStyleIndex(7);
+        context.picker.gradientStyles[2] = VisualColorStyleIndex(9);
+        context.picker.originalStyle     = VisualColorStyleIndex(11);
+        context.gradientEditor.stopHaloColor = VisualColorStyleIndex(7);
 
-        sub.ForgetStyles();
+        ASSERT_TRUE(app.InitializeStyles());   // a load, as a reload does
+        color::GetStyles(app, context);
 
-        EXPECT_EQ(sub.ClaimSwatchStyle(swatch), VisualColorStyleIndex::Invalid);
-        EXPECT_EQ(sub.State().hueStrip, VisualColorStyleIndex::Invalid);
-        EXPECT_EQ(sub.State().gradientStyles[2], VisualColorStyleIndex::Invalid);
-        EXPECT_EQ(sub.State().originalStyle, VisualColorStyleIndex::Invalid);
+        EXPECT_EQ(context.gradientSwatches.Claim(swatch).index, VisualColorStyleIndex::Invalid);
+        EXPECT_EQ(context.picker.hueStrip, VisualColorStyleIndex::Invalid);
+        EXPECT_EQ(context.picker.gradientStyles[2], VisualColorStyleIndex::Invalid);
+        EXPECT_EQ(context.picker.originalStyle, VisualColorStyleIndex::Invalid);
+        EXPECT_EQ(context.gradientEditor.stopHaloColor, VisualColorStyleIndex::Invalid);
+        app.Cleanup();
     }
 
-    TEST(GradientEditorSubsystemTest, ForgetStylesDropsEveryHeldStyle)
+    // The app's own swatch slots (ClaimSwatchStyle, AppColorStyle) are dropped by a reload too.
+    TEST(SwatchSlotsTest, AThemeReloadDropsTheirStyles)
     {
-        FramePipeline frame;
-        GradientEditorSubsystem sub(frame);
+        HeadlessGUIApp app;
+        ASSERT_TRUE(app.Initialize());
         const ID swatch = ID{ .value{ .integer = 42 } };
-        sub.ClaimSwatchStyle(swatch) = VisualColorStyleIndex(5);
-        sub.State().stopHaloColor = VisualColorStyleIndex(7);
-
-        sub.ForgetStyles();
-
-        EXPECT_EQ(sub.ClaimSwatchStyle(swatch), VisualColorStyleIndex::Invalid);
-        EXPECT_EQ(sub.State().stopHaloColor, VisualColorStyleIndex::Invalid);
+        app.Frame([&] { app.BeginRootWindow(); app.AppColorStyle(swatch, color4f{ 1, 0, 0, 1 }); app.EndRootWindow(); });
+        EXPECT_NE(app.ClaimSwatchStyle(swatch), VisualColorStyleIndex::Invalid);
+        app.RequestReloadTheme("themes/light.css", 1.0f);   // another theme: the same one is no reload
+        app.Frame([&] { app.BeginRootWindow(); app.EndRootWindow(); });
+        EXPECT_EQ(app.ClaimSwatchStyle(swatch), VisualColorStyleIndex::Invalid);
+        app.Cleanup();
     }
 
     // ---------------------------------------------------------------------
@@ -345,7 +351,7 @@ namespace tachyon
 
 
     // ---------------------------------------------------------------------
-    // RenameSubsystem - verify the Start/Cancel state machine.
+    // views::RenameState - verify the Start/Cancel state machine.
     //
     // Start writes all four fields atomically (targetID, isActive,
     // firstFrame, editBuffer) and seeds the buffer text. Cancel resets the
@@ -353,18 +359,18 @@ namespace tachyon
     // buffer contents, since the caller still owns the string.
     // ---------------------------------------------------------------------
 
-    TEST(RenameSubsystemTest, DefaultStateIsInactive)
+    TEST(RenameStateTest, DefaultStateIsInactive)
     {
-        RenameSubsystem r;
+        views::RenameState r;
         EXPECT_EQ(r.targetID, tachyon::ID::Invalid());
         EXPECT_FALSE(r.isActive);
         EXPECT_FALSE(r.firstFrame);
         EXPECT_EQ(r.editBuffer, nullptr);
     }
 
-    TEST(RenameSubsystemTest, StartSetsAllFieldsAndSeedsBuffer)
+    TEST(RenameStateTest, StartSetsAllFieldsAndSeedsBuffer)
     {
-        RenameSubsystem r;
+        views::RenameState r;
         std::string buf = "old text";
         tachyon::ID id{};
         id.value.dynamicParts.mode      = tachyon::IDMode::Static;
@@ -379,9 +385,9 @@ namespace tachyon
         EXPECT_EQ(buf, "new seed");   // seed text overwrites prior contents
     }
 
-    TEST(RenameSubsystemTest, CancelResetsStateButLeavesBufferContents)
+    TEST(RenameStateTest, CancelResetsStateButLeavesBufferContents)
     {
-        RenameSubsystem r;
+        views::RenameState r;
         std::string buf;
         tachyon::ID id{};
         id.value.dynamicParts.mode      = tachyon::IDMode::Static;
@@ -463,6 +469,7 @@ namespace tachyon
     TEST(ListViewItemIndexTest, SecondListInFrameKeepsFirstListsIndices)
     {
         GUITest::HeadlessGUIApp app;
+        views::Context viewsContext;
         ASSERT_TRUE(app.Initialize());
         const ID listA = app.idManager.CreateStaticID();
         const ID listB = app.idManager.CreateStaticID();
@@ -475,22 +482,22 @@ namespace tachyon
 
         app.Frame([&] {
             app.BeginRootWindow();
-            if (app.BeginListView(listA, &selA, 2, &dd))
+            if (views::BeginListView(app, viewsContext, listA, &selA, 2, &dd))
             {
-                app.ListItem(itemA0, "a0", LayoutOverride{});
-                app.ListItem(itemA1, "a1", LayoutOverride{});
-                app.EndListView();
+                views::ListItem(app, viewsContext, itemA0, "a0", LayoutOverride{});
+                views::ListItem(app, viewsContext, itemA1, "a1", LayoutOverride{});
+                views::EndListView(app, viewsContext);
             }
-            if (app.BeginListView(listB, &selB, 1, &dd))
+            if (views::BeginListView(app, viewsContext, listB, &selB, 1, &dd))
             {
-                app.ListItem(itemB0, "b0", LayoutOverride{});
-                app.EndListView();
+                views::ListItem(app, viewsContext, itemB0, "b0", LayoutOverride{});
+                views::EndListView(app, viewsContext);
             }
             app.EndRootWindow();
         });
 
-        EXPECT_EQ(app.FindListItemIndex(itemA1), 1);
-        EXPECT_EQ(app.FindListItemIndex(itemB0), 0);
+        EXPECT_EQ(views::FindListItemIndex(viewsContext, itemA1), 1);
+        EXPECT_EQ(views::FindListItemIndex(viewsContext, itemB0), 0);
         app.Cleanup();
     }
 

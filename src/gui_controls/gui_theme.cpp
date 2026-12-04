@@ -129,8 +129,6 @@ namespace tachyon
             };
             treeArrowRight  = registerIcon("tree-arrow-right", R"(<path d="m9 18 6-6-6-6"/>)");
             treeArrowDown   = registerIcon("tree-arrow-down",  R"(<path d="m6 9 6 6 6-6"/>)");
-            sortArrowUpIcon   = registerIcon("sort-arrow-up",   R"(<path d="m18 15-6-6-6 6"/>)");
-            sortArrowDownIcon = registerIcon("sort-arrow-down", R"(<path d="m6 9 6 6 6-6"/>)");
             tabCloseIcon    = registerIcon("tab-close",  R"(<path d="M18 6 6 18"/><path d="m6 6 12 12"/>)");
             menuCheckIcon   = registerIcon("menu-check", R"(<path d="M20 6 9 17l-5-5"/>)");
             boldCheckIcon   = registerIcon("bold-check", R"(<path stroke-width="3.5" d="M20 6 9 17l-5-5"/>)");
@@ -153,7 +151,6 @@ namespace tachyon
             chevronRightIcon = registerIcon("chevron-right", R"(<path d="m9 18 6-6-6-6"/>)");
             retryIcon       = registerIcon("retry", R"(<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>)");
             eyedropperIcon  = registerIcon("eyedropper", R"(<path d="m2 22 1-1h3l9-9M3 21v-3l9-9M15 6l3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3Z"/>)");
-            dockIcon        = registerIcon("dock", R"(<path d="M3 5h18v14H3ZM15 5v14M8 12h4M10 10l2 2-2 2"/>)");
             dragHandleIcon  = registerIcon("drag-handle",
                 R"(<circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/>)"
                 R"(<circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/>)");
@@ -163,39 +160,12 @@ namespace tachyon
             windowRestoreIcon  = registerIcon("window-restore",
                 R"(<rect x="4" y="8" width="12" height="12" rx="2"/><path d="M8 8V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2"/>)");
             // Playback, as the Graphite timeline draws it; play and pause are filled.
-            timelineStartIcon    = registerIcon("timeline-start", R"(<path d="M19 20 9 12l10-8ZM5 19V5"/>)");
-            timelineStepBackIcon = registerIcon("timeline-step-back", R"(<path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/>)");
             timelinePlayIcon     = registerIcon("timeline-play", R"(<path fill="#909090" d="M7 4v16l13-8Z"/>)");
             timelinePauseIcon    = registerIcon("timeline-pause",
                 R"(<rect fill="#909090" x="6" y="4" width="4" height="16" rx="1"/><rect fill="#909090" x="14" y="4" width="4" height="16" rx="1"/>)");
-            timelineStepIcon     = registerIcon("timeline-step", R"(<path d="m13 17 5-5-5-5M6 17l5-5-5-5"/>)");
-            timelineEndIcon      = registerIcon("timeline-end", R"(<path d="M5 4l10 8-10 8ZM19 5v14"/>)");
-            timelineLoopIcon     = registerIcon("timeline-loop",
-                R"(<path d="m17 2 4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3"/>)");
-            timelinePrevKeyIcon  = registerIcon("timeline-prev-key", R"(<path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/>)");
-            timelineNextKeyIcon  = registerIcon("timeline-next-key", R"(<path d="m13 17 5-5-5-5M6 17l5-5-5-5"/>)");
-            timelineSnapIcon     = registerIcon("timeline-snap",
-                R"(<path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15M5 8l4 4M12 15l4 4"/>)");
-            timelineZoomOutIcon  = registerIcon("timeline-zoom-out", R"(<path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM20 20l-3.5-3.5M8 11h6"/>)");
-            timelineZoomInIcon   = registerIcon("timeline-zoom-in", R"(<path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM20 20l-3.5-3.5M8 11h6M11 8v6"/>)");
             timelineEyeIcon      = registerIcon("timeline-eye", R"(<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"/>)");
             timelineEyeOffIcon   = registerIcon("timeline-eye-off",
                 R"(<path d="M10.7 5.1A10 10 0 0 1 22 12a17 17 0 0 1-2.2 3.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M2 2l20 20"/>)");
-            timelineLockIcon     = registerIcon("timeline-lock", R"(<path d="M5 11h14v10H5ZM7 11V7a5 5 0 0 1 10 0v4"/>)");
-            timelineUnlockIcon   = registerIcon("timeline-unlock", R"(<path d="M5 11h14v10H5ZM7 11V7a5 5 0 0 1 9.9-1"/>)");
-            timelineKeyIcon      = registerIcon("timeline-key", R"(<path d="m12 4 8 8-8 8-8-8Z"/>)");
-            timelineAudioIcon    = registerIcon("timeline-audio", R"(<path d="M11 5 6 9H2v6h4l5 4ZM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>)");
-            timelineEventsIcon   = registerIcon("timeline-events", R"(<path d="M4 22V4M4 4h12l-2 4 2 4H4"/>)");
-            curveConstantIcon = registerIcon("curve-constant", R"(<path d="M3 18h6V6h6v12h6"/>)");
-            curveLinearIcon   = registerIcon("curve-linear", R"(<path d="M3 18 9 6l6 12 6-12"/>)");
-            curveBezierIcon   = registerIcon("curve-bezier", R"(<path d="M3 18c3 0 3-12 6-12s3 12 6 12 3-12 6-12"/>)");
-            curveFrameAllIcon = registerIcon("curve-frame-all", R"(<path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/>)");
-            viewportSelectIcon = registerIcon("viewport-select",
-                R"(<path d="M4.04 4.69a.5.5 0 0 1 .65-.65l16 6.5a.5.5 0 0 1-.06.95l-6.13 1.58a2 2 0 0 0-1.43 1.43l-1.58 6.13a.5.5 0 0 1-.95.06Z"/>)");
-            viewportMoveIcon   = registerIcon("viewport-move", R"(<path d="M12 2v20M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M5 9l-3 3 3 3M9 5l3-3 3 3"/>)");
-            viewportRotateIcon = registerIcon("viewport-rotate", R"(<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5"/>)");
-            viewportScaleIcon  = registerIcon("viewport-scale",
-                R"(<path d="M5 7v11a1 1 0 0 0 1 1h11M5.3 18.7 11 13"/><circle cx="19" cy="19" r="2"/><circle cx="5" cy="5" r="2"/>)");
             linkIcon   = registerIcon("link",
                 R"(<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>)");
             unlinkIcon = registerIcon("unlink",
@@ -284,6 +254,12 @@ namespace tachyon
     {
         const auto it = m_variableValues.find(std::string(name));
         return it != m_variableValues.end() ? &it->second : nullptr;
+    }
+
+    void GUITheme::RegisterDropdownParts(StyleRef trigger, std::string_view cssClass)
+    {
+        const std::string name(cssClass);
+        m_dropdownParts.push_back({ trigger, DropdownParts{ GetStyle(name + "-text"), GetStyle(name + "-arrow") } });
     }
 
     GUITheme::DropdownParts GUITheme::DropdownPartsFor(StyleRef button) const
@@ -455,10 +431,7 @@ namespace tachyon
             };
 
         lineGrayStyle      = lineColorFromCSS("--text-3", color4f{ 0.4f, 0.4f, 0.4f, 1.0f });
-        lineYellowStyle    = lineColorFromCSS("--warn", color4f{ 1.0f, 0.8f, 0.2f, 1.0f });
-        lineWhiteStyle     = lineColorFromCSS("--text-1", color4f{ 1.0f, 1.0f, 1.0f, 1.0f });
         lineDarkStyle      = lineColorFromCSS("--bg-app", color4f{ 0.1f, 0.1f, 0.1f, 1.0f });
-        treeGuideLineStyle = lineColorFromCSS("--tree-guide", color4f{ 0.5f, 0.5f, 0.5f, 1.0f });
         dividerHoverLineStyle = lineColorFromCSS("--divider-hover", color4f{ 0.42f, 0.61f, 1.0f, 1.0f });
         tooltipArrowFill      = lineColorFromCSS("--tooltip-bg", color4f{ 0.16f, 0.18f, 0.22f, 1.0f });
         tooltipArrowLine      = lineColorFromCSS("--tooltip-border", color4f{ 0.21f, 0.24f, 0.28f, 1.0f });
@@ -468,36 +441,6 @@ namespace tachyon
         if (textSystem)
             textSystem->SetCaretColor(lineColorFromCSS("--caret", color4f{ 0.42f, 0.61f, 1.0f, 1.0f }));
         nanTextColor          = lineColorFromCSS("--warn-text", color4f{ 0.9f, 0.7f, 0.33f, 1.0f });
-        timelineKeyColor             = lineColorFromCSS("--timeline-key", color4f{ 0.79f, 0.81f, 0.85f, 1.0f });
-        timelineKeyEdgeColor         = lineColorFromCSS("--bg-panel", color4f{ 0.07f, 0.08f, 0.09f, 1.0f });
-        timelineKeySelectedColor     = lineColorFromCSS("--accent", color4f{ 0.42f, 0.61f, 1.0f, 1.0f });
-        timelineKeySelectedEdgeColor = lineColorFromCSS("--text-1", color4f{ 0.91f, 0.92f, 0.94f, 1.0f });
-        timelineSummaryKeyColor      = lineColorFromCSS("--timeline-summary", color4f{ 0.42f, 0.45f, 0.5f, 1.0f });
-        timelineWaveColor            = lineColorFromCSS("--timeline-wave", color4f{ 0.2f, 0.82f, 0.75f, 0.65f });
-        curveGridColor               = lineColorFromCSS("--curve-grid", color4f{ 0.08f, 0.09f, 0.11f, 1.0f });
-        curveGridMajorColor          = lineColorFromCSS("--curve-grid-major", color4f{ 0.12f, 0.14f, 0.16f, 1.0f });
-        curveZeroColor               = lineColorFromCSS("--curve-zero", color4f{ 0.2f, 0.23f, 0.27f, 1.0f });
-        curveKeyEdgeColor            = lineColorFromCSS("--curve-plot", color4f{ 0.05f, 0.06f, 0.07f, 1.0f });
-        curveSelectedKeyColor        = lineColorFromCSS("--text-1", color4f{ 0.91f, 0.92f, 0.94f, 1.0f });
-        curveHandleColor             = lineColorFromCSS("--accent", color4f{ 0.42f, 0.61f, 1.0f, 1.0f });
-        nodeTransitionColor          = lineColorFromCSS("--text-3", color4f{ 0.56f, 0.59f, 0.65f, 1.0f });
-        nodeTransitionHoverColor     = lineColorFromCSS("--text-1", color4f{ 0.91f, 0.92f, 0.94f, 1.0f });
-        nodeTransitionSelectedColor  = lineColorFromCSS("--accent", color4f{ 0.42f, 0.61f, 1.0f, 1.0f });
-        nodeInitialStateColor        = lineColorFromCSS("--text-1", color4f{ 0.91f, 0.92f, 0.94f, 1.0f });
-        {
-            // Value, red, green, blue, alpha: the design's axis colors, and the warning color for one value.
-            static constexpr const char* kChannelVars[5] = { "--warn", "--axis-x", "--axis-y", "--axis-z", "--text-1" };
-            static constexpr color4f kFallbacks[5] = { { 0.9f, 0.7f, 0.33f, 1.0f }, { 0.94f, 0.42f, 0.42f, 1.0f },
-                                                       { 0.31f, 0.77f, 0.54f, 1.0f }, { 0.42f, 0.61f, 1.0f, 1.0f },
-                                                       { 0.91f, 0.92f, 0.94f, 1.0f } };
-            for (int c = 0; c < 5; ++c)
-            {
-                curveChannelColors[c] = lineColorFromCSS(kChannelVars[c], kFallbacks[c]);
-                color4f faded = GetColor(kChannelVars[c], kFallbacks[c]);
-                faded.a *= 0.55f;
-                curveChannelFadedColors[c] = styleManager.RegisterColorStyle(ColorStyle::Create(faded));
-            }
-        }
         if (const auto* prop = sheet.GetCustomProperty("--scrim"); prop && prop->hasColor) scrim = prop->color;
         else                                                                                  scrim = color4b{ 0, 0, 0, 140 };
         if (const auto* prop = sheet.GetCustomProperty("--error"); prop && prop->hasColor) invalidColor = prop->color;
@@ -513,20 +456,6 @@ namespace tachyon
             disabledOpacity = std::clamp(prop->number, 0.0f, 1.0f);
         else
             disabledOpacity = 0.4f;
-        {
-            auto tint = [&](const char* name, float& out) {
-                if (const auto* prop = sheet.GetCustomProperty(name); prop && prop->hasNumber && prop->dimCount == 1)
-                    out = std::clamp(prop->number, 0.0f, 1.0f);
-            };
-            nodeTints = {};
-            tint("--node-header-tint", nodeTints.header);
-            tint("--node-header-line-tint", nodeTints.headerLine);
-            tint("--state-tint", nodeTints.state);
-            tint("--state-border-tint", nodeTints.stateBorder);
-            tint("--frame-fill-tint", nodeTints.frameFill);
-            tint("--frame-band-tint", nodeTints.frameBand);
-            tint("--frame-border-tint", nodeTints.frameBorder);
-        }
         auto linkFrom = [&sheet](const char* name) {
             const Style* link = sheet.GetStyle(name);
             return link ? LinkStyle{ .color      = link->states[ElementState::None].textColor.GetFirstColor(),
@@ -544,9 +473,6 @@ namespace tachyon
         accentColor           = lineColorFromCSS("--accent", color4f{ 0.42f, 0.61f, 1.0f, 1.0f });
         panelColor            = lineColorFromCSS("--bg-panel", color4f{ 0.07f, 0.08f, 0.09f, 1.0f });
         treeDropIndicatorStyle = lineColorFromCSS("--accent", color4f{ 0.0f, 0.478f, 0.8f, 1.0f });
-
-        marqueeFillColorStyle = styleManager.RegisterColorStyle(
-            ColorStyle::Create(color4f{ 0.3f, 0.6f, 1.0f, 0.15f }));
 
         imageFillColorStyle = styleManager.RegisterColorStyle(
             ColorStyle::Create(color4b{ 255, 255, 255, 255 }, color4b{ 255, 255, 255, 255 }, ColorType::StretchedTexture));
@@ -598,8 +524,6 @@ namespace tachyon
         toolbarControls.number       = registerCSS("toolbar-number-field");
         toolbarControls.menuTrigger  = registerCSS("toolbar-menu-trigger");
 
-        nodeControls                 = regularControls;
-        nodeControls.number          = registerCSS("node-number-field");
 
         labelStyleRef                     = registerCSS("label");
         iconLabelStyleRef                 = registerCSS("icon-label");
@@ -678,18 +602,9 @@ namespace tachyon
         if (const LayoutStyle* p = styleManager.GetLayoutStyle(scrollbarVerticalTrackStyleRef.layoutStyleIndex); p && p->layoutData.width > 0)
             scrollbarThickness = p->layoutData.width;
         scrollbarHorizontalThumbStyleRef  = registerCSS("scrollbar-horizontal-thumb");
-        colorSwatchStyleRef               = registerCSS("color-swatch");
-        colorFieldStyleRef                = registerCSS("color-field");
-        colorHexStyleRef                  = registerCSS("color-hex");
-        colorAlphaStyleRef                = registerCSS("color-alpha");
-        colorAlphaInputStyleRef           = registerCSS("color-alpha-input");
-        colorAlphaUnitStyleRef            = registerCSS("color-alpha-unit");
-        colorAlphaCaptionStyleRef         = registerCSS("color-alpha-caption");
-        colorPickerStyleRef               = registerCSS("color-picker");
         dialogHeaderStyleRef              = registerCSS("dialog-header");
         dialogTitleStyleRef               = registerCSS("dialog-title");
         dialogContextStyleRef             = registerCSS("dialog-context");
-        colorPickerHdrValueStyleRef       = registerCSS("color-picker-hdr-value");
         dialogCloseStyleRef               = registerCSS("dialog-close");
         dialogFooterStyleRef              = registerCSS("dialog-footer");
         dialogStatusStyleRef              = registerCSS("dialog-status");
@@ -700,93 +615,13 @@ namespace tachyon
         checkboxStyleRef                  = registerCSS("checkbox");
         checkboxBoxStyleRef               = registerCSS("checkbox-box");
         checkboxLabelStyleRef             = registerCSS("checkbox-label");
-        colorPickerBodyStyleRef           = registerCSS("color-picker-body");
-        colorPickerPlanesStyleRef         = registerCSS("color-picker-planes");
-        colorPickerSquareStyleRef         = registerCSS("color-picker-square");
-        colorPickerStripStyleRef          = registerCSS("color-picker-strip");
-        colorPickerControlsStyleRef       = registerCSS("color-picker-controls");
-        colorPickerPreviewGroupStyleRef   = registerCSS("color-picker-preview-group");
-        colorPickerCaptionsStyleRef       = registerCSS("color-picker-captions");
-        colorPickerCaptionStyleRef        = registerCSS("color-picker-caption");
-        colorPickerModeRowStyleRef        = registerCSS("color-picker-mode-row");
-        colorPickerRangeStyleRef          = registerCSS("color-picker-range");
-        colorPickerChannelsStyleRef       = registerCSS("color-picker-channels");
-        colorPickerChannelStyleRef        = registerCSS("color-picker-channel");
-        colorPickerChannelLabelStyleRef   = registerCSS("color-picker-channel-label");
-        colorPickerTrackStyleRef          = registerCSS("color-picker-track");
-        colorPickerChannelValueStyleRef   = registerCSS("color-picker-channel-value");
-        colorPickerFieldRowStyleRef       = registerCSS("color-picker-field-row");
-        colorPickerRowLabelStyleRef       = registerCSS("color-picker-row-label");
-        colorPickerHdrStyleRef            = registerCSS("color-picker-hdr");
-        colorPickerSwatchesStyleRef       = registerCSS("color-picker-swatches");
-        colorPickerSwatchRowStyleRef      = registerCSS("color-picker-swatch-row");
-        colorPickerSectionLabelStyleRef   = registerCSS("color-picker-section-label");
-        colorPickerSwatchStyleRef         = registerCSS("color-picker-swatch");
-        colorPickerRecentStyleRef         = registerCSS("color-picker-recent");
-        colorPickerPreviewStyleRef        = registerCSS("color-picker-preview");
-        colorPickerNewStyleRef            = registerCSS("color-picker-new");
-        gradientSwatchStyleRef            = registerCSS("gradient-swatch");
-        nodeFrameMenuStyleRef             = registerCSS("node-frame-menu");
-        nodeViewOverlayDividerStyleRef    = registerCSS("node-view-overlay-divider");
-        nodeStateTimeStyleRef             = registerCSS("node-state-time");
-        nodeStateNestedMarkStyleRef       = registerCSS("node-state-nested-mark");
-        gradientEditorStyleRef            = registerCSS("gradient-editor");
-        gradientEditorBarStyleRef         = registerCSS("gradient-editor-bar");
         dialogSmallButtonStyleRef             = registerCSS("dialog-small-button");
         dialogIconButtonStyleRef              = registerCSS("dialog-icon-button");
         dialogSquareButtonStyleRef            = registerCSS("dialog-square-button");
         dialogDeleteButtonStyleRef            = registerCSS("dialog-delete-button");
-        gradientEditorPresetsStyleRef         = registerCSS("gradient-editor-presets");
-        gradientEditorSectionLabelStyleRef    = registerCSS("gradient-editor-section-label");
-        gradientEditorPresetStyleRef          = registerCSS("gradient-editor-preset");
-        gradientEditorBadgeStyleRef           = registerCSS("gradient-editor-badge");
-        gradientEditorColumnsStyleRef         = registerCSS("gradient-editor-columns");
-        gradientEditorColumnStyleRef          = registerCSS("gradient-editor-column");
-        gradientEditorRowStyleRef             = registerCSS("gradient-editor-row");
-        gradientEditorHeadingStyleRef         = registerCSS("gradient-editor-heading");
-        gradientEditorCountStyleRef           = registerCSS("gradient-editor-count");
-        gradientEditorLabelStyleRef           = registerCSS("gradient-editor-label");
-        gradientEditorLocationStyleRef        = registerCSS("gradient-editor-location");
-        gradientEditorLocationInputStyleRef   = registerCSS("gradient-editor-location-input");
-        gradientEditorLocationUnitStyleRef    = registerCSS("gradient-editor-location-unit");
-        gradientEditorDividerStyleRef         = registerCSS("gradient-editor-divider");
-        gradientEditorActionsStyleRef         = registerCSS("gradient-editor-actions");
-        gradientEditorTableStyleRef           = registerCSS("gradient-editor-table");
-        gradientEditorTableHeadStyleRef       = registerCSS("gradient-editor-table-head");
-        gradientEditorTableRowStyleRef        = registerCSS("gradient-editor-table-row");
-        gradientEditorTypeCellStyleRef        = registerCSS("gradient-editor-type-cell");
-        gradientEditorSwatchCellStyleRef      = registerCSS("gradient-editor-swatch-cell");
-        gradientEditorHeadCellStyleRef        = registerCSS("gradient-editor-head-cell");
-        gradientEditorHeadLocationStyleRef    = registerCSS("gradient-editor-head-location");
-        gradientEditorValueCellStyleRef       = registerCSS("gradient-editor-value-cell");
-        gradientEditorLocationCellStyleRef    = registerCSS("gradient-editor-location-cell");
         itemListStyleRef                  = registerCSS("item-list");
 
-        nodeViewStyleRef                  = registerCSS("node-view");
         viewBackgroundStyleRef            = registerCSS("view-background");
-        nodeStyleRef                      = registerCSS("node");
-        nodeRerouteStyleRef               = registerCSS("node-reroute");
-        nodeFrameStyleRef                 = registerCSS("node-frame");
-        nodeFrameBandStyleRef             = registerCSS("node-frame-band");
-        nodeFrameTitleStyleRef            = registerCSS("node-frame-title");
-        nodeFrameRenameStyleRef           = registerCSS("node-frame-rename");
-        nodeTransitionLabelStyleRef       = registerCSS("node-transition-label");
-        nodeTransitionRenameStyleRef      = registerCSS("node-transition-rename");
-        nodeStateActiveStyleRef           = registerCSS("node-state-active");
-        nodeStateEdgeStyleRef             = registerCSS("node-state-edge");
-        nodeStateNestedStyleRef           = registerCSS("node-state-nested");
-        nodeFramePortsStyleRef            = registerCSS("node-frame-ports");
-        nodeFramePortStyleRef             = registerCSS("node-frame-port");
-        nodeFramePortOutStyleRef          = registerCSS("node-frame-port-out");
-        nodeHeaderStyleRef                = registerCSS("node-header");
-        nodeHeaderStateStyleRef           = registerCSS("node-header-state");
-        nodeStateStyleRef                 = registerCSS("node-state");
-        nodeCategoryStyleRef              = registerCSS("node-category");
-        nodeTitleStyleRef                 = registerCSS("node-title");
-        nodeCaptionStyleRef               = registerCSS("node-caption");
-        nodeViewOverlayStyleRef           = registerCSS("node-view-overlay");
-        nodeViewOverlayButtonStyleRef     = registerCSS("node-view-overlay-button");
-        nodeViewMinimapStyleRef           = registerCSS("node-view-minimap");
         breadcrumbStyleRef                = registerCSS("breadcrumb");
         breadcrumbSegmentStyleRef         = registerCSS("breadcrumb-segment");
         breadcrumbCurrentStyleRef         = registerCSS("breadcrumb-current");
@@ -804,28 +639,7 @@ namespace tachyon
         commandSearchKeyStyleRef          = registerCSS("command-search-key");
         commandSearchListStyleRef         = registerCSS("command-search-list");
         commandSearchCurrentRowStyleRef   = registerCSS("command-search-current-row");
-        nodeRowStyleRef                   = registerCSS("node-row");
-        nodeBodyCenterStyleRef            = registerCSS("node-body-center");
-        nodeSocketStyleRef                = registerCSS("node-socket");
-        if (const LayoutStyle* p = styleManager.GetLayoutStyle(nodeSocketStyleRef.layoutStyleIndex); p && p->layoutData.width > 0)
-            socketSize = p->layoutData.width;
 
-        // Text-only node properties: one CSS rule, registered per alignment (follows the sockets).
-        {
-            const Style* base = sheet.GetStyle("node-text");
-            auto registerAligned = [&](TextAlign align) -> StyleRef
-            {
-                Style s = base ? *base : sheet.baseStyle;
-                if (fontScale != 1.0f)
-                    for (int i = 0; i < Style::kStateCount; i++)
-                        s.states[i].textStyle.fontSize *= fontScale;
-                s.textLayoutStyle.horizontalAlignment = align;
-                return styleManager.Register(s);
-            };
-            nodeTextLeftStyleRef   = registerAligned(TextAlign::Start);
-            nodeTextCenterStyleRef = registerAligned(TextAlign::Center);
-            nodeTextRightStyleRef  = registerAligned(TextAlign::End);
-        }
         itemStyleRef                      = registerCSS("item");
         collectionStyleRef                = registerCSS("collection");
 
@@ -857,22 +671,9 @@ namespace tachyon
         iconButtonStyleRef                = registerCSS("icon-button");
         iconButtonEndStyleRef             = registerCSS("icon-button-end");
 
-        listViewStyleRef                  = registerCSS("list-view");
-        listItemStyleRef                  = registerCSS("list-item");
-        listItemRowStyleRef               = registerCSS("list-item-row");
         listItemDragKnobHorzStyleRef      = registerCSS("list-item-drag-knob-horz");
         listItemDragKnobVertStyleRef      = registerCSS("list-item-drag-knob-vert");
-        listItemBodyStyleRef              = registerCSS("list-item-body");
-        treeViewStyleRef                  = registerCSS("tree-view");
-        gridViewStyleRef                  = registerCSS("grid-view");
-        gridViewItemStyleRef              = registerCSS("grid-view-item");
-        gridViewScrollStyleRef            = registerCSS("grid-view-scroll");
-        gridViewRowStyleRef               = registerCSS("grid-view-row");
         gridViewListItemStyleRef          = registerCSS("grid-view-list-item");
-        gridViewRenameItemStyleRef        = registerCSS("grid-view-rename-item");
-        gridViewRenameListItemStyleRef    = registerCSS("grid-view-rename-list-item");
-        gridViewRenameIconStyleRef        = registerCSS("grid-view-rename-icon");
-        gridViewRenameEditStyleRef        = registerCSS("grid-view-rename-edit");
         flexFillRowStyleRef               = registerCSS("flex-fill-row");
         flexFillColStyleRef               = registerCSS("flex-fill-col");
         flatButtonStyleRef                = registerCSS("flat-button");
@@ -899,116 +700,12 @@ namespace tachyon
         tabCloseStyleRef                  = registerCSS("tab-close");
 
         statusTextMonoStyleRef            = registerCSS("status-text-mono");
-        timelineStyleRef                  = registerCSS("timeline");
-        timelineTransportStyleRef         = registerCSS("timeline-transport");
-        timelineButtonStyleRef            = registerCSS("timeline-button");
-        timelinePlayStyleRef              = registerCSS("timeline-play");
-        timelineLoopStyleRef              = registerCSS("timeline-loop");
-        timelineTimeStyleRef              = registerCSS("timeline-time");
-        timelineTimeCurrentStyleRef       = registerCSS("timeline-time-current");
-        timelineTimeTotalStyleRef         = registerCSS("timeline-time-total");
-        timelineFrameStyleRef             = registerCSS("timeline-frame");
-        timelineScrubberStyleRef          = registerCSS("timeline-scrubber");
-        timelineReadyStyleRef             = registerCSS("timeline-ready");
-        timelineTickStyleRef              = registerCSS("timeline-tick");
-        timelineTickMajorStyleRef         = registerCSS("timeline-tick-major");
-        timelineMarkerStyleRef            = registerCSS("timeline-marker");
-        timelinePlayheadStyleRef          = registerCSS("timeline-playhead");
-        timelineEditorStyleRef            = registerCSS("timeline-editor");
-        timelineToolbarStyleRef           = registerCSS("timeline-toolbar");
-        timelineDividerStyleRef           = registerCSS("timeline-divider");
-        curveFrameAllStyleRef             = registerCSS("curve-frame-all");        timelineFpsStyleRef               = registerCSS("timeline-fps");
-        timelineSnapStyleRef              = registerCSS("timeline-snap");
         boxSidesLinkStyleRef              = registerCSS("box-sides-link");
-        curveFieldStyleRef                = registerCSS("curve-field");
-        curveWindowStyleRef               = registerCSS("curve-window");
-        curveToolbarStyleRef              = registerCSS("curve-toolbar");
-        curveChannelStyleRef              = registerCSS("curve-channel");
-        curvePlotStyleRef                 = registerCSS("curve-plot");
-        curveLabelStyleRef                = registerCSS("curve-label");
-        curveReadoutStyleRef              = registerCSS("curve-readout");
-        curveBoxSelectStyleRef            = registerCSS("curve-box-select");
-        curvePresetStyleRef               = registerCSS("curve-preset");
-        curvePlotFramesStyleRef           = registerCSS("curve-plot-frames");
-        curveTreeStyleRef                 = registerCSS("curve-tree");
-        curveTreeHeaderStyleRef           = registerCSS("curve-tree-header");
-        curveTreeGroupStyleRef            = registerCSS("curve-tree-group");
-        curveTreeRowStyleRef              = registerCSS("curve-tree-row");
-        curveTreeRowHiddenStyleRef        = registerCSS("curve-tree-row-hidden");
-        curveTreeSwatchStyleRef           = registerCSS("curve-tree-swatch");
-        curveTreeNameStyleRef             = registerCSS("curve-tree-name");
-        curveTreeValueStyleRef            = registerCSS("curve-tree-value");
-        curveRulerStyleRef                = registerCSS("curve-ruler");
-        curveRulerLabelStyleRef           = registerCSS("curve-ruler-label");
-        curvePlayheadStyleRef             = registerCSS("curve-playhead");
-        plotToolbarStyleRef               = registerCSS("plot-toolbar");
-        plotChannelStyleRef               = registerCSS("plot-channel");
-        plotStyleRef                      = registerCSS("plot");
-        plotLabelStyleRef                 = registerCSS("plot-label");
-        plotReadoutStyleRef               = registerCSS("plot-readout");
-        viewportStyleRef                  = registerCSS("viewport");
-        viewportToolsStyleRef             = registerCSS("viewport-tools");
-        viewportToolStyleRef              = registerCSS("viewport-tool");
-        viewportAxisLabelStyleRef         = registerCSS("viewport-axis-label");
-        timelineZoomStyleRef              = registerCSS("timeline-zoom");
-        timelineZoomIconStyleRef          = registerCSS("timeline-zoom-icon");
-        timelineHeaderStyleRef            = registerCSS("timeline-header");
-        timelineListHeaderStyleRef        = registerCSS("timeline-list-header");
-        timelineListTitleStyleRef         = registerCSS("timeline-list-title");
-        timelineFilterStyleRef            = registerCSS("timeline-filter");
-        timelineAddTrackStyleRef          = registerCSS("timeline-add-track");
-        timelineBodyStyleRef              = registerCSS("timeline-body");
-        timelineListStyleRef              = registerCSS("timeline-list");
-        timelineRowStyleRef               = registerCSS("timeline-row");
-        timelineChevronStyleRef           = registerCSS("timeline-chevron");
-        timelineChipStyleRef              = registerCSS("timeline-chip");
-        timelineGroupNameStyleRef         = registerCSS("timeline-group-name");
-        timelineTrackNameStyleRef         = registerCSS("timeline-track-name");
         timelineRowButtonStyleRef         = registerCSS("timeline-row-button");
-        timelineMuteStyleRef              = registerCSS("timeline-mute");
-        timelineSoloStyleRef              = registerCSS("timeline-solo");
-        timelineRulerStyleRef             = registerCSS("timeline-ruler");
-        timelineRulerLabelStyleRef        = registerCSS("timeline-ruler-label");
-        timelinePlayheadLabelStyleRef     = registerCSS("timeline-playhead-label");
-        timelineLanesStyleRef             = registerCSS("timeline-lanes");
-        timelineLaneSelectedStyleRef      = registerCSS("timeline-lane-selected");
-        timelineRowLineStyleRef           = registerCSS("timeline-row-line");
-        timelineOutsideStyleRef           = registerCSS("timeline-outside");
-        timelineLoopRangeStyleRef         = registerCSS("timeline-loop-range");
-        timelineLoopEdgeStyleRef          = registerCSS("timeline-loop-edge");
-        timelineClipStyleRef              = registerCSS("timeline-clip");
-        timelineEventStyleRef             = registerCSS("timeline-event");
-        timelineEventChipStyleRef         = registerCSS("timeline-event-chip");
-        timelineEventLabelStyleRef        = registerCSS("timeline-event-label");
-        timelineBoxSelectStyleRef         = registerCSS("timeline-box-select");
-        timelineScrollStyleRef            = registerCSS("timeline-scroll");
-        timelineScrollThumbStyleRef       = registerCSS("timeline-scroll-thumb");
 
 
-        documentsStyleRef                 = registerCSS("documents");
-        documentBarStyleRef               = registerCSS("document-bar");
-        documentRowStyleRef               = registerCSS("document-row");
-        documentTabBarStyleRef            = registerCSS("document-tab-bar");
-        documentTabStyleRef               = registerCSS("document-tab");
-        documentNameStyleRef              = registerCSS("document-name");
-        documentExtensionStyleRef         = registerCSS("document-extension");
-        documentMarkStyleRef              = registerCSS("document-mark");
-        documentCloseStyleRef             = registerCSS("document-close");
-        documentDirtyStyleRef             = registerCSS("document-dirty");
-        documentLineStyleRef              = registerCSS("document-line");
-        documentNewStyleRef               = registerCSS("document-new");
-        documentListStyleRef              = registerCSS("document-list");
-        titleBarDocumentsStyleRef         = registerCSS("title-bar-documents");
 
         // Docking container styles
-        dockContainerStyleRef             = registerCSS("dock-container");
-        dockContainerMainStyleRef         = registerCSS("dock-container-main");
-        dockSplitHorzStyleRef             = registerCSS("dock-split-horz");
-        dockSplitVertStyleRef             = registerCSS("dock-split-vert");
-        dockSizerHorzStyleRef             = registerCSS("dock-sizer-horz");
-        dockSizerVertStyleRef             = registerCSS("dock-sizer-vert");
-        dockLeafStyleRef                  = registerCSS("dock-leaf");
-        dockContentStyleRef               = registerCSS("dock-content");
 
         firstIconStyleRef                 = registerCSS("first-icon");
         iconLeftStyleRef                  = registerCSS("icon-left");
@@ -1020,43 +717,12 @@ namespace tachyon
         // -------------------------------------------------------------------------
         // Table styles (row x column data grid)
         // -------------------------------------------------------------------------
-        tableStyleRef                     = registerCSS("table");
-        tableFillStyleRef                 = registerCSS("table-fill");
-        tableHeaderSectionStyleRef        = registerCSS("table-header-section");
-        tableBodiesRowStyleRef            = registerCSS("table-bodies-row");
-        tableScrollableBodyStyleRef       = registerCSS("table-scrollable-body");
-        tableFitContentBodyStyleRef       = registerCSS("table-fit-content-body");
-        tableRowStyleRef                  = registerCSS("table-row");
-        tableRowAltStyleRef               = registerCSS("table-row-alt");
-        tableRowBarStyleRef               = registerCSS("table-row-bar");
-        listRowStyleRef                   = registerCSS("list-row");
-        tableHeaderStyleRef               = registerCSS("table-header");
-        tableHeaderLockedStyleRef         = registerCSS("table-header-locked");
-        tableHeaderEndStyleRef            = registerCSS("table-header-end");
-        tableHeaderLockedEndStyleRef      = registerCSS("table-header-locked-end");
-        tableSizerStyleRef                = registerCSS("table-sizer");
-        tableSeparatorStyleRef            = registerCSS("table-separator");
-        tableCellStyleRef                 = registerCSS("table-cell");
-        tableCellNumberStyleRef           = registerCSS("table-cell-number");
-        tableCellCompactStyleRef          = registerCSS("table-cell-compact");
-        treeTableCellStyleRef             = registerCSS("tree-table-cell");
-        treeTableCellRowModeStyleRef      = registerCSS("tree-table-cell-row-mode");
-        treeTableArrowGlyphStyleRef       = registerCSS("tree-table-arrow-glyph");
-        treeTableIndentStyleRef           = registerCSS("tree-table-indent");
-        treeTableArrowStyleRef            = registerCSS("tree-table-arrow");
-        treeTableIconStyleRef             = registerCSS("tree-table-icon");
-        treeTableTextStyleRef             = registerCSS("tree-table-text");
-        treeTableTextEditStyleRef         = registerCSS("tree-table-text-edit");
 
         // -------------------------------------------------------------------------
         // Window and menu styles from CSS
         // -------------------------------------------------------------------------
         windowStyleRef                    = registerCSS("window");
         mainWindowStyleRef                = registerCSS("main-window");
-        dockWindowStyleRef                = registerCSS("dock-window");
-        dockWindowLeafStyleRef            = registerCSS("dock-window-leaf");
-        dockWindowPanelStyleRef           = registerCSS("dock-window-panel");
-        dockWindowBodyStyleRef            = registerCSS("dock-window-body");
         titleBarTabBarStyleRef            = registerCSS("title-bar-tab-bar");
         titleBarTabStyleRef               = registerCSS("title-bar-tab");
         titleBarTabPanelFocusedStyleRef   = registerCSS("title-bar-tab-panel-focused");
@@ -1081,9 +747,7 @@ namespace tachyon
                 { regularControls.menuTrigger, partsOf("menu-trigger") },
                 { toolbarControls.menuTrigger, partsOf("toolbar-menu-trigger") },
                 { menuBarDropdownStyleRef,     partsOf("menu-bar-dropdown") },
-                { documentListStyleRef,        partsOf("document-list") },
                 { tabOverflowStyleRef,         partsOf("tab-overflow") },
-                { timelineFpsStyleRef,         partsOf("timeline-fps") },
                 { iconMenuButtonStyleRef,      DropdownParts{ registerCSS("icon-menu-button-text"), StyleRef::Invalid() } },
             };
         }
@@ -1120,9 +784,6 @@ namespace tachyon
         tooltipPinRowStyleRef             = registerCSS("tooltip-pin-row");
         tooltipPinTypeStyleRef            = registerCSS("tooltip-pin-type");
         tooltipPinValueStyleRef           = registerCSS("tooltip-pin-value");
-        settingsPageSelectionRef          = registerCSS("settings-page-selection");
-        settingsPageStyleRef              = registerCSS("settings-page");
-        settingsSizerStyleRef             = registerCSS("settings-sizer");
         shortcutButtonStyleRef            = registerCSS("shortcut-button");
         keycapStyleRef                    = registerCSS("keycap");
         shortcutMutedStyleRef             = registerCSS("shortcut-muted");
@@ -1132,9 +793,7 @@ namespace tachyon
 
     void GUITheme::ComputeRowMetrics(StyleManager& styleManager, ITextSystem& textSystem)
     {
-        // Measure "Mg" (ascender + descender) in both cell styles; the max gives mixed tables
-        // a uniform row height. Must be real metrics: VirtualTable's spacer math uses it
-        // verbatim, and an estimate makes the max scroll oscillate.
+        // "Mg" (ascender + descender) in `style`, with its padding and border.
         auto measure = [&](StyleRef style) -> int32_t {
             const TextID probeID = textSystem.RegisterText(
                 ID::Invalid(), "Mg", style, ElementState::None);
@@ -1144,9 +803,6 @@ namespace tachyon
             if (ls) h += ls->padding.Vertical() + ls->borderWidths.Vertical();
             return std::max<int32_t>(1, h);
         };
-        tableRowHeight = std::max(measure(tableCellStyleRef),
-                                  measure(treeTableCellStyleRef));
-
         // Vector component labels share one width, the widest name with its padding and border.
         axisLabelWidth = 1;
         for (const char* name : { "X", "Y", "Z", "W", "R", "G", "B", "A" })
@@ -1159,33 +815,12 @@ namespace tachyon
                 axisLabelWidth = std::max(axisLabelWidth, w);
             }
 
-        // Tree-table cell metrics: the stylesheet owns them; a missing value falls back to the
-        // text line height so it still follows the font.
-        {
-            const TextID probeID = textSystem.RegisterText(
-                ID::Invalid(), "Mg", treeTableTextStyleRef, ElementState::None);
-            const int32_t lineHeight = std::max<int32_t>(1, textSystem.GetTextMeasurement(probeID).minHeight);
-            auto cssWidth = [&](StyleRef s) -> int32_t {
-                const LayoutStyle* ls = styleManager.GetLayoutStyle(s.layoutStyleIndex);
-                return (ls && ls->layoutData.width != LayoutData::kAutoSize) ? ls->layoutData.width : lineHeight;
-            };
-            auto cssIconSize = [&](StyleRef s, int32_t fallback) -> int32_t {
-                const LayoutStyle* ls = styleManager.GetLayoutStyle(s.layoutStyleIndex);
-                return (ls && ls->iconSize > 0) ? static_cast<int32_t>(ls->iconSize) : fallback;
-            };
-            treeTableIndent         = cssWidth(treeTableIndentStyleRef);
-            treeTableExpanderWidth  = cssWidth(treeTableArrowStyleRef);
-            treeTableIconSize       = cssIconSize(treeTableIconStyleRef, lineHeight);
-            treeTableArrowGlyphSize = cssIconSize(treeTableArrowGlyphStyleRef, treeTableIconSize);
-        }
-
-        // Same for the files grid (icon-on-top label line, icon-left list row), so names never clip.
+        // A grid view's list-mode row (icon left of its name), so names never clip.
         auto measureText = [&](StyleRef style) -> int32_t {
             const TextID probeID = textSystem.RegisterText(
                 ID::Invalid(), "Mg", style, ElementState::None);
             return std::max<int32_t>(1, textSystem.GetTextMeasurement(probeID).minHeight);
         };
-        gridViewItemLineHeight = measureText(gridViewItemStyleRef);
         {
             const int32_t      listText = measureText(gridViewListItemStyleRef);
             const LayoutStyle* ls       = styleManager.GetLayoutStyle(gridViewListItemStyleRef.layoutStyleIndex);
@@ -1194,13 +829,5 @@ namespace tachyon
             gridViewListRowHeight = std::max(listText, iconSize) + pad;
         }
 
-        // The node view's single grid pitch (node/wire snapping and the drawn grid): half a
-        // property row, so row edges and centers (sockets) land on grid lines. The row lays
-        // the field out at its margin box, so the margin is included.
-        float fieldHeight = (float)measure(regularControls.textbox);
-        if (const LayoutStyle* tb = styleManager.GetLayoutStyle(regularControls.textbox.layoutStyleIndex))
-            fieldHeight += tb->margin.Vertical();
-        fieldHeight /= 2.0f;   // one property row = two grid cells
-        nodeGridSize = (int)ceil(fieldHeight);
     }
 } // namespace tachyon
